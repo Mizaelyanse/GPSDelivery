@@ -22,6 +22,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,7 +66,7 @@ class FeedView(context: Context) : View(context) {
                 continue
             }
             val a = (y / h).coerceIn(0f, 1f)
-            paint.color = Color.argb((40 + 180 * a).toInt(), 0, 255, 70)
+            paint.color = Color.argb((40 + 180 * a).toInt(), 255, 255, 255)
             canvas.drawText(l.text, margin, y, paint)
         }
         if (lines.isNotEmpty()) postInvalidateOnAnimation()
@@ -77,8 +78,8 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val clock = SimpleDateFormat("HH:mm:ss.S", Locale.US)
     private lateinit var feed: FeedView
-    private lateinit var btn: View
-    private lateinit var circle: GradientDrawable
+    private lateinit var btn: TextView
+    private lateinit var box: GradientDrawable
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -108,15 +109,20 @@ class MainActivity : Activity() {
             )
         )
 
-        circle = GradientDrawable()
-        circle.setShape(GradientDrawable.OVAL)
-        circle.setColor(Color.rgb(0, 200, 0))
+        box = GradientDrawable()
+        box.setShape(GradientDrawable.RECTANGLE)
+        box.setCornerRadius(dp(6).toFloat())
+        box.setColor(GREEN)
 
-        btn = View(this)
-        btn.background = circle
+        btn = TextView(this)
+        btn.text = "LIGAR"
+        btn.setTextColor(Color.WHITE)
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        btn.setTypeface(Typeface.DEFAULT_BOLD)
+        btn.gravity = Gravity.CENTER
+        btn.background = box
         btn.setOnClickListener { onToggle() }
-        val size = dp(180)
-        root.addView(btn, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        root.addView(btn, FrameLayout.LayoutParams(dp(170), dp(60), Gravity.CENTER))
 
         setContentView(root)
     }
@@ -132,9 +138,13 @@ class MainActivity : Activity() {
     }
 
     private fun syncButton() {
-        circle.setColor(
-            if (GpsState.running) Color.rgb(220, 0, 0) else Color.rgb(0, 200, 0)
-        )
+        if (GpsState.running) {
+            box.setColor(RED)
+            btn.text = "DESLIGAR"
+        } else {
+            box.setColor(GREEN)
+            btn.text = "LIGAR"
+        }
     }
 
     private fun makeLine(): String {
@@ -194,5 +204,10 @@ class MainActivity : Activity() {
         } else {
             Toast.makeText(this, "Permita a localização precisa", Toast.LENGTH_LONG).show()
         }
+    }
+
+    companion object {
+        private val GREEN = Color.rgb(0, 160, 50)
+        private val RED = Color.rgb(210, 20, 20)
     }
 }
