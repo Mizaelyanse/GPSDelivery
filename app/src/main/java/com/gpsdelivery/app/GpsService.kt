@@ -129,8 +129,8 @@ class GpsService : Service(), LocationListener {
 
     @Deprecated("Necessário em Androids antigos")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-    override fun onProviderEnabled(provider: String?) {}
-    override fun onProviderDisabled(provider: String?) {}
+    override fun onProviderEnabled(provider: String) {}
+    override fun onProviderDisabled(provider: String) {}
 
     companion object {
         private const val CHANNEL = "gps_delivery"
