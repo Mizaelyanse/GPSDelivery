@@ -20,15 +20,18 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import java.util.Locale
 
 // ===== Limites do alerta de GPS fraco (ajuste aqui) =====
 /** Tempo máximo sem posição nova antes de alertar. */
 const val ALERTA_SEM_POSICAO_MS = 8_000L
-/** Precisão (em metros) acima da qual o sinal é considerado ruim. */
-const val ALERTA_PRECISAO_M = 30f
+/** Precisão (em metros) acima da qual avisamos "abaixo do normal" (só quando bem ruim). */
+const val ALERTA_PRECISAO_M = 50f
 /** Por quanto tempo seguido a precisão precisa ficar ruim para alertar. */
-const val ALERTA_PRECISAO_MS = 10_000L
+const val ALERTA_PRECISAO_MS = 15_000L
 /** Mínimo de satélites em uso; abaixo disso o sinal é considerado ruim. */
 const val ALERTA_MIN_SATELITES = 4
 /** Por quanto tempo seguido os satélites precisam ficar abaixo do mínimo para alertar. */
@@ -44,8 +47,10 @@ const val STATUS_MS = 3_000L
 /** Precisão máxima (m) e satélites mínimos para "GPS ótimo". */
 const val STATUS_OTIMO_M = 5f
 const val STATUS_OTIMO_SAT = 8
-/** Precisão máxima (m) para "GPS bom". Acima de ALERTA_PRECISAO_M é "GPS fraco". */
+/** Precisão máxima (m) para "GPS bom". */
 const val STATUS_BOM_M = 15f
+/** Precisão máxima (m) para "GPS regular". Acima disso é "GPS fraco". */
+const val STATUS_REGULAR_M = 30f
 
 /** Uma leitura do GPS, guardada só na memória para a lista da tela. */
 class Leitura(
@@ -106,6 +111,14 @@ class GpsService : Service(), LocationListener {
     private var lastAlertAt = 0L
     private var lastStatusAt = 0L
 
+    /** Avisa quando a economia de bateria é ligada ou desligada. */
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            checkPowerSave()
+        }
+    }
+    private var powerReceiverOn = false
+
     private val checker = object : Runnable {
         override fun run() {
             checkSignal()
@@ -157,7 +170,8 @@ class GpsService : Service(), LocationListener {
             NotificationChannel(
                 CHANNEL_ALERT, "Alerta de GPS fraco", NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Avisa quando o GPS fica sem posição, impreciso ou com poucos satélites"
+                description = "Avisa quando o GPS fica sem posição, impreciso, com poucos " +
+                    "satélites ou com a economia de bateria ligada"
             }
         )
         val notification = buildStatus("Aguardando sinal...")
@@ -186,6 +200,40 @@ class GpsService : Service(), LocationListener {
         alertShowing = false
         handler.removeCallbacks(checker)
         handler.postDelayed(checker, VERIFICACAO_MS)
+        if (!powerReceiverOn) {
+            registerReceiver(
+                powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            )
+            powerReceiverOn = true
+        }
+        checkPowerSave()
+    }
+
+    private fun checkPowerSave() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isPowerSaveMode) {
+            nm.cancel(ID_BATTERY)
+            return
+        }
+        val pi = PendingIntent.getActivity(
+            this, 1, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = "A economia de bateria pode atrasar ou piorar a localização " +
+            "nos apps de entrega e navegação. Toque para desativar."
+        val n = Notification.Builder(this, CHANNEL_ALERT)
+            .setContentTitle("Economia de bateria ligada")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(ID_BATTERY, n)
+        } catch (e: Exception) {
+        }
     }
 
     private fun buildStatus(text: String): Notification {
@@ -212,7 +260,7 @@ class GpsService : Service(), LocationListener {
         val label = when {
             acc <= STATUS_OTIMO_M && GpsState.used >= STATUS_OTIMO_SAT -> "GPS ótimo"
             acc <= STATUS_BOM_M -> "GPS bom"
-            acc <= ALERTA_PRECISAO_M -> "GPS regular"
+            acc <= STATUS_REGULAR_M -> "GPS regular"
             else -> "GPS fraco"
         }
         return String.format(Locale.US, "%s · %s · ±%.0f m", label, sats, acc)
@@ -245,13 +293,18 @@ class GpsService : Service(), LocationListener {
         }
 
         val sinceFix = now - (if (lastFixAt > 0) lastFixAt else startedAt)
-        val reason = when {
+        val reason: Pair<String, String>? = when {
             sinceFix > ALERTA_SEM_POSICAO_MS ->
-                "Sem posição nova há ${sinceFix / 1000} s"
+                "GPS sem posição nova" to "Sem posição nova há ${sinceFix / 1000} s. " +
+                    "Se possível, fique em local aberto."
             badAccuracySince > 0 && now - badAccuracySince > ALERTA_PRECISAO_MS ->
-                String.format(Locale.US, "Precisão ruim: ±%.0f m", acc)
+                "Precisão abaixo do normal" to String.format(
+                    Locale.US,
+                    "Precisão de ±%.0f m. A localização nos apps pode ficar imprecisa.", acc
+                )
             lowSatsSince > 0 && now - lowSatsSince > ALERTA_SATELITES_MS ->
-                "Poucos satélites em uso: ${GpsState.used}"
+                "Poucos satélites" to "Só ${GpsState.used} satélites em uso. " +
+                    "Se possível, fique em local aberto."
             else -> null
         }
 
@@ -263,19 +316,20 @@ class GpsService : Service(), LocationListener {
         } else if (!alertShowing &&
             (lastAlertAt == 0L || now - lastAlertAt >= ALERTA_INTERVALO_MIN_MS)
         ) {
-            showAlert(reason)
+            showAlert(reason.first, reason.second)
             alertShowing = true
             lastAlertAt = now
         }
     }
 
-    private fun showAlert(reason: String) {
+    private fun showAlert(title: String, text: String) {
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         val n = Notification.Builder(this, CHANNEL_ALERT)
-            .setContentTitle("GPS fraco")
-            .setContentText(reason)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentIntent(pi)
             .setCategory(Notification.CATEGORY_ALARM)
@@ -289,6 +343,12 @@ class GpsService : Service(), LocationListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(checker)
+        try {
+            if (powerReceiverOn) unregisterReceiver(powerReceiver)
+            powerReceiverOn = false
+            getSystemService(NotificationManager::class.java).cancel(ID_BATTERY)
+        } catch (e: Exception) {
+        }
         try {
             getSystemService(NotificationManager::class.java).cancel(ID_ALERT)
             lm.removeUpdates(this)
@@ -318,5 +378,6 @@ class GpsService : Service(), LocationListener {
         private const val CHANNEL_ALERT = "gps_alerta"
         private const val ID_STATUS = 1
         private const val ID_ALERT = 2
+        private const val ID_BATTERY = 3
     }
 }
