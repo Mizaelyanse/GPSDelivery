@@ -46,7 +46,7 @@ class FeedLine(val hora: String, val coords: String, val precisao: String)
 /** Lista ao vivo: linhas com hora, coordenadas e precisão subindo da base. */
 class FeedView(context: Context, private val laranja: Int) : View(context) {
 
-    private class Line(val data: FeedLine, val born: Long)
+    private class Line(val data: FeedLine, val seq: Long)
 
     private val lines = ArrayList<Line>()
     private val d = resources.displayMetrics.density
@@ -54,8 +54,10 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rowH = 40f * d
-    /** Sobe uma linha a cada LEITURA_MS, o mesmo ritmo das anotações do serviço. */
-    private val speed = rowH / LEITURA_MS
+    /** Linhas recebidas (total) e posição da rolagem (em linhas), sempre coladas. */
+    private var total = 0L
+    private var pos = 0f
+    private var lastFrame = 0L
     private val pad = 14f * d
     private var textSize = 14f * d
 
@@ -65,14 +67,23 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
         line.strokeWidth = 1f * d
     }
 
-    /** Adiciona uma linha; ageMs = há quanto tempo a leitura foi feita. */
-    fun push(data: FeedLine, ageMs: Long) {
-        lines.add(Line(data, SystemClock.uptimeMillis() - ageMs.coerceAtLeast(0L)))
+    /** Adiciona uma linha embaixo; ela sobe empurrando as outras. */
+    fun push(data: FeedLine) {
+        lines.add(Line(data, total))
+        total++
+        invalidate()
+    }
+
+    /** Coloca a rolagem em dia na hora (ao voltar para o app). */
+    fun alinhar() {
+        pos = total.toFloat()
         invalidate()
     }
 
     fun clear() {
         lines.clear()
+        total = 0L
+        pos = 0f
         invalidate()
     }
 
@@ -105,14 +116,25 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
         val h = height.toFloat()
         paint.textSize = textSize
         val iconS = 16f * d
+
+        // Sobe uma linha a cada LEITURA_MS; se estiver atrasada, acelera um pouco
+        val dt = if (lastFrame == 0L) 0L else (now - lastFrame).coerceAtMost(100L)
+        lastFrame = now
+        val behind = total - pos
+        if (behind > 0f) {
+            val step = dt.toFloat() / LEITURA_MS * maxOf(1f, behind / 3f)
+            pos = minOf(total.toFloat(), pos + step)
+        }
+
         val iter = lines.iterator()
         while (iter.hasNext()) {
             val l = iter.next()
-            val top = h - (now - l.born) * speed
+            val top = h - (pos - l.seq) * rowH
             if (top < -rowH) {
                 iter.remove()
                 continue
             }
+            if (top > h) continue
             val cy = top + rowH / 2f
             // Some aos poucos perto do topo
             val alpha = ((cy / (h * 0.35f)).coerceIn(0f, 1f) * 255).toInt()
@@ -536,7 +558,7 @@ class MainActivity : Activity() {
         )
         while (sp > 8f) {
             p.textSize = sp * pxPorSp
-            val w = p.measureText(" Visíveis: 99    Em uso: 99    Precisão: ±999 m") +
+            val w = p.measureText(" Visíveis: 99   Em uso: 99   Precisão: 99 m") +
                 3 * p.textSize * 1.15f
             if (w <= avail) break
             sp -= 0.5f
@@ -709,12 +731,14 @@ class MainActivity : Activity() {
             lastShownMs = 0L
             return
         }
-        val now = System.currentTimeMillis()
+        val primeira = lastShownMs == 0L
         for (r in GpsState.leituras) {
             if (r.timeMs <= lastShownMs) continue
-            feed.push(makeLine(r), now - r.timeMs)
+            feed.push(makeLine(r))
             lastShownMs = r.timeMs
         }
+        // Ao abrir/voltar, a lista já aparece cheia, sem esperar a rolagem
+        if (primeira) feed.alinhar()
     }
 
     private fun makeLine(r: Leitura): FeedLine {

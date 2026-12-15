@@ -11,13 +11,28 @@ android {
         applicationId = "com.gpsdelivery.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // Na versão da loja, o número cresce a cada envio (vem do GitHub Actions)
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "1.0"
+    }
+
+    // Chave de envio da Play Store: vem dos secrets do GitHub, nunca do repositório
+    val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("loja") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("loja")
         }
     }
 

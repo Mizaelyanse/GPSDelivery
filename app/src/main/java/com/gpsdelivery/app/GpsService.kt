@@ -290,6 +290,12 @@ class GpsService : Service(), LocationListener {
             .setContentIntent(pi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .apply {
+                // Mostra a notificação fixa na hora (o Android atrasa até 10 s)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                }
+            }
             .build()
     }
 
