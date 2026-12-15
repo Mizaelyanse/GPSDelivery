@@ -62,7 +62,7 @@ adb shell cmd location set-location-enabled true 2>/dev/null
 gps
 
 adb shell am start -n $PKG/.MainActivity
-sleep 1.2
+sleep 2.2
 print abertura_blvck_bloc anima
 sleep 3
 print abertura_laranja anima
