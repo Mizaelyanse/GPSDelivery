@@ -20,6 +20,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.TextUtils
+import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -33,46 +36,96 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class FeedView(context: Context) : View(context) {
+/** Uma linha da lista ao vivo. */
+class FeedLine(val hora: String, val coords: String, val precisao: String)
 
-    private class Line(val text: String, val born: Long)
+/** Lista ao vivo: linhas com hora, coordenadas e precisão subindo da base. */
+class FeedView(context: Context, private val laranja: Int) : View(context) {
+
+    private class Line(val data: FeedLine, val born: Long)
 
     private val lines = ArrayList<Line>()
+    private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val speed = 0.12f
-    private val lineHeight: Float
+    private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rowH = 40f * d
+    private val speed = 0.05f * d
+    private val pad = 14f * d
+    private var textSize = 14f * d
 
     init {
-        paint.typeface = Typeface.MONOSPACE
-        paint.textSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics
-        )
-        lineHeight = paint.textSize * 1.7f
+        paint.typeface = Typeface.DEFAULT
+        line.color = Color.rgb(230, 230, 230)
+        line.strokeWidth = 1f * d
     }
 
     val intervalMs: Long
-        get() = (lineHeight / speed).toLong()
+        get() = (rowH / speed).toLong()
 
-    fun push(text: String) {
-        lines.add(Line(text, SystemClock.uptimeMillis()))
+    fun push(data: FeedLine) {
+        lines.add(Line(data, SystemClock.uptimeMillis()))
         invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Ajusta o tamanho da letra para caber na largura da tela
+        val base = 14f * TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics
+        )
+        paint.textSize = base
+        val texto = paint.measureText("00:00:00.0") +
+            paint.measureText("-00.000000 -000.000000") + paint.measureText("±999 m")
+        val fixo = 2 * pad + 22f * d + 34f * d + 18f * d + 10f * d
+        val escala = ((w - fixo) / texto).coerceIn(0.6f, 1f)
+        textSize = base * escala
     }
 
     override fun onDraw(canvas: Canvas) {
         val now = SystemClock.uptimeMillis()
+        val w = width.toFloat()
         val h = height.toFloat()
-        val margin = 8f * resources.displayMetrics.density
+        paint.textSize = textSize
+        val iconS = 16f * d
         val iter = lines.iterator()
         while (iter.hasNext()) {
             val l = iter.next()
-            val y = h - (now - l.born) * speed
-            if (y < -lineHeight) {
+            val top = h - (now - l.born) * speed
+            if (top < -rowH) {
                 iter.remove()
                 continue
             }
-            val a = (y / h).coerceIn(0f, 1f)
-            paint.color = Color.argb((40 + 180 * a).toInt(), 0, 0, 0)
-            canvas.drawText(l.text, margin, y, paint)
+            val cy = top + rowH / 2f
+            // Some aos poucos perto do topo
+            val alpha = ((cy / (h * 0.35f)).coerceIn(0f, 1f) * 255).toInt()
+            val base = cy + textSize * 0.35f
+
+            var x = pad
+            icon.color = laranja
+            icon.alpha = alpha
+            Icones.relogio(canvas, x + iconS / 2f, cy, iconS, icon)
+            x += iconS + 6f * d
+
+            paint.color = Color.rgb(40, 40, 40)
+            paint.alpha = alpha
+            canvas.drawText(l.data.hora, x, base, paint)
+            x += paint.measureText("00:00:00.0") + 12f * d
+
+            line.alpha = alpha
+            canvas.drawLine(x, cy - 10f * d, x, cy + 10f * d, line)
+            x += 10f * d
+
+            icon.color = Color.rgb(158, 158, 158)
+            icon.alpha = alpha
+            Icones.pino(canvas, x + iconS / 2f, cy, iconS, icon, Color.WHITE)
+            x += iconS + 6f * d
+
+            canvas.drawText(l.data.coords, x, base, paint)
+            val pw = paint.measureText(l.data.precisao)
+            canvas.drawText(l.data.precisao, w - pad - pw, base, paint)
+
+            canvas.drawLine(pad, top + rowH, w - pad, top + rowH, line)
         }
         if (lines.isNotEmpty()) postInvalidateOnAnimation()
     }
@@ -87,18 +140,10 @@ class MainActivity : Activity() {
     private lateinit var btn: TextView
     private lateinit var box: GradientDrawable
     private lateinit var banner: TextView
-    private lateinit var panel: TextView
+    private lateinit var title: TextView
+    private lateinit var stats: TextView
     private lateinit var slotCorrida: SlotApp
     private lateinit var slotNavegacao: SlotApp
-
-    private val deviceName: String = run {
-        val m = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
-        if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) {
-            Build.MODEL
-        } else {
-            "$m ${Build.MODEL}"
-        }
-    }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -128,86 +173,93 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.WHITE)
 
-        feed = FeedView(this)
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(dp(12), dp(12), dp(12), dp(12))
         root.addView(
-            feed,
+            content,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
 
-        box = GradientDrawable()
-        box.setShape(GradientDrawable.RECTANGLE)
-        box.setCornerRadius(dp(6).toFloat())
-        box.setColor(GREEN)
+        // ===== Barra principal: logo, modelo do celular e dados do GPS =====
+        val top = LinearLayout(this)
+        top.orientation = LinearLayout.HORIZONTAL
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.setPadding(dp(12), dp(12), dp(12), dp(12))
+        top.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(14).toFloat()
+            setColor(Color.WHITE)
+            setStroke(dp(2), ORANGE)
+        }
 
-        btn = TextView(this)
-        btn.text = "LIGAR"
-        btn.setTextColor(Color.WHITE)
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-        btn.setTypeface(Typeface.DEFAULT_BOLD)
-        btn.gravity = Gravity.CENTER
-        btn.background = box
-        btn.setOnClickListener { onToggle() }
-        // Coluna central: botão e, abaixo dele, os 2 atalhos de apps
-        val center = LinearLayout(this)
-        center.orientation = LinearLayout.VERTICAL
-        center.gravity = Gravity.CENTER_HORIZONTAL
-        center.addView(btn, LinearLayout.LayoutParams(dp(170), dp(60)))
+        val logo = ImageView(this)
+        logo.setImageResource(R.drawable.logo_inicio)
+        logo.scaleType = ImageView.ScaleType.CENTER_CROP
+        logo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        logo.clipToOutline = true
+        top.addView(logo, LinearLayout.LayoutParams(dp(52), dp(52)))
 
-        slotCorrida = SlotApp(
-            this, "App de corrida", ORANGE,
-            { AppsEscolhidos.corrida }, { AppsEscolhidos.corrida = it }
+        val sep = View(this)
+        sep.setBackgroundColor(ORANGE)
+        val sepParams = LinearLayout.LayoutParams(dp(1), dp(44))
+        sepParams.setMargins(dp(12), 0, dp(12), 0)
+        top.addView(sep, sepParams)
+
+        val info = LinearLayout(this)
+        info.orientation = LinearLayout.VERTICAL
+        title = TextView(this)
+        title.text = Build.MODEL
+        title.setTextColor(Color.rgb(34, 34, 34))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        title.setTypeface(Typeface.DEFAULT_BOLD)
+        title.maxLines = 1
+        title.ellipsize = TextUtils.TruncateAt.END
+        info.addView(title)
+        stats = TextView(this)
+        stats.setTextColor(Color.rgb(60, 60, 60))
+        stats.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        stats.maxLines = 1
+        val statsParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        slotNavegacao = SlotApp(
-            this, "App de navegação", ORANGE,
-            { AppsEscolhidos.navegacao }, { AppsEscolhidos.navegacao = it }
+        statsParams.setMargins(0, dp(6), 0, 0)
+        info.addView(stats, statsParams)
+        stats.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or_, _ ->
+            if (r - l != or_ - ol) v.post { fitStats() }
+        }
+        top.addView(
+            info,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        val apps = LinearLayout(this)
-        apps.orientation = LinearLayout.HORIZONTAL
-        val left = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        left.setMargins(0, 0, dp(4), 0)
-        val right = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        right.setMargins(dp(4), 0, 0, 0)
-        apps.addView(slotCorrida, left)
-        apps.addView(slotNavegacao, right)
-        val appsParams = LinearLayout.LayoutParams(dp(230), ViewGroup.LayoutParams.WRAP_CONTENT)
-        appsParams.setMargins(0, dp(16), 0, 0)
-        center.addView(apps, appsParams)
-
-        root.addView(
-            center,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-        )
-
-        // Painel de dados, canto superior direito
-        val panelBg = GradientDrawable()
-        panelBg.setShape(GradientDrawable.RECTANGLE)
-        panelBg.setCornerRadius(dp(6).toFloat())
-        panelBg.setColor(Color.WHITE)
-        panelBg.setStroke(dp(2), ORANGE)
-
-        panel = TextView(this)
-        panel.setTypeface(Typeface.MONOSPACE)
-        panel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        panel.setTextColor(ORANGE)
-        panel.setPadding(dp(10), dp(8), dp(10), dp(8))
-        panel.background = panelBg
-        val panelParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END
-        )
-        panelParams.setMargins(0, dp(12), dp(12), 0)
-        root.addView(panel, panelParams)
+        content.addView(top)
         syncPanel()
 
-        // Aviso vermelho da permissão "o tempo todo"
+        // ===== Lista ao vivo no centro =====
+        val feedCard = FrameLayout(this)
+        feedCard.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(Color.WHITE)
+            setStroke(dp(1), Color.rgb(230, 230, 230))
+        }
+        feedCard.clipToOutline = true
+        feed = FeedView(this, ORANGE)
+        feedCard.addView(
+            feed,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        val feedParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        feedParams.setMargins(0, dp(12), 0, 0)
+        content.addView(feedCard, feedParams)
+
+        // ===== Aviso vermelho da permissão "o tempo todo" =====
         val bannerBg = GradientDrawable()
         bannerBg.setShape(GradientDrawable.RECTANGLE)
         bannerBg.setCornerRadius(dp(6).toFloat())
@@ -223,13 +275,53 @@ class MainActivity : Activity() {
         banner.setPadding(dp(16), dp(12), dp(16), dp(12))
         banner.background = bannerBg
         banner.setOnClickListener { openAppSettings() }
-        val bannerParams = FrameLayout.LayoutParams(
+        val bannerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM
+            ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        bannerParams.setMargins(dp(16), 0, dp(16), dp(32))
-        root.addView(banner, bannerParams)
+        bannerParams.setMargins(0, dp(12), 0, 0)
+        content.addView(banner, bannerParams)
+
+        // ===== Embaixo: botão e os 2 atalhos de apps =====
+        box = GradientDrawable()
+        box.setShape(GradientDrawable.RECTANGLE)
+        box.setCornerRadius(dp(6).toFloat())
+        box.setColor(GREEN)
+
+        btn = TextView(this)
+        btn.text = "LIGAR"
+        btn.setTextColor(Color.WHITE)
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        btn.setTypeface(Typeface.DEFAULT_BOLD)
+        btn.gravity = Gravity.CENTER
+        btn.background = box
+        btn.setOnClickListener { onToggle() }
+        val btnParams = LinearLayout.LayoutParams(dp(170), dp(60))
+        btnParams.gravity = Gravity.CENTER_HORIZONTAL
+        btnParams.setMargins(0, dp(16), 0, 0)
+        content.addView(btn, btnParams)
+
+        slotCorrida = SlotApp(
+            this, "App de corrida", ORANGE,
+            { AppsEscolhidos.corrida }, { AppsEscolhidos.corrida = it }
+        )
+        slotNavegacao = SlotApp(
+            this, "App de navegação", ORANGE,
+            { AppsEscolhidos.navegacao }, { AppsEscolhidos.navegacao = it }
+        )
+        val apps = LinearLayout(this)
+        apps.orientation = LinearLayout.HORIZONTAL
+        val left = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        left.setMargins(0, 0, dp(5), 0)
+        val right = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        right.setMargins(dp(5), 0, 0, 0)
+        apps.addView(slotCorrida, left)
+        apps.addView(slotNavegacao, right)
+        val appsParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        appsParams.setMargins(0, dp(14), 0, 0)
+        content.addView(apps, appsParams)
 
         // Abertura: logo por 3 segundos, por cima de tudo
         val splash = FrameLayout(this)
@@ -289,20 +381,55 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun statsText(visible: String, used: String, precision: String): CharSequence {
+        val sb = SpannableStringBuilder()
+        val iconPx = (stats.textSize * 1.15f).toInt()
+        fun item(tipo: Int, texto: String, ultimo: Boolean) {
+            val start = sb.length
+            sb.append("\u00A0")
+            val icone = Icones.Desenho(tipo, GREEN, Color.WHITE)
+            icone.setBounds(0, 0, iconPx, iconPx)
+            sb.setSpan(ImageSpan(icone, ImageSpan.ALIGN_BOTTOM), start, start + 1, 0)
+            sb.append(" ").append(texto)
+            if (!ultimo) sb.append("   ")
+        }
+        item(Icones.OLHO, "Visíveis: $visible", false)
+        item(Icones.BARRAS, "Em uso: $used", false)
+        item(Icones.PINO, "Precisão: $precision", true)
+        return sb
+    }
+
+    /** Diminui a letra dos dados se não couberem numa linha. */
+    private fun fitStats() {
+        val avail = stats.width - stats.paddingLeft - stats.paddingRight
+        if (avail <= 0) return
+        val p = Paint(stats.paint)
+        var sp = 13f
+        val pxPorSp = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics
+        )
+        while (sp > 8f) {
+            p.textSize = sp * pxPorSp
+            val w = p.measureText(" Visíveis: 99    Em uso: 99    Precisão: ±999 m") +
+                3 * p.textSize * 1.15f
+            if (w <= avail) break
+            sp -= 0.5f
+        }
+        stats.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        syncPanel()
+    }
+
     private fun syncPanel() {
         val on = GpsState.running
         val acc = GpsState.accuracy
         val visible = if (on) GpsState.total.toString() else "--"
         val used = if (on) GpsState.used.toString() else "--"
         val precision = if (on && acc >= 0) {
-            String.format(Locale.US, "±%.0f m", acc)
+            String.format(Locale.US, "%.0f m", acc)
         } else {
             "--"
         }
-        panel.text = deviceName +
-            "\nVisíveis: $visible" +
-            "\nEm uso:   $used" +
-            "\nPrecisão: $precision"
+        stats.text = statsText(visible, used, precision)
     }
 
     private fun refreshBanner() {
@@ -347,16 +474,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun makeLine(): String {
+    private fun makeLine(): FeedLine {
         val t = clock.format(Date())
         return if (GpsState.lastFixMs > 0) {
-            String.format(
-                Locale.US, "%s %.6f %.6f ±%.0fm %d/%d",
-                t, GpsState.lat, GpsState.lon, GpsState.accuracy,
-                GpsState.used, GpsState.total
+            FeedLine(
+                t,
+                String.format(Locale.US, "%.6f %.6f", GpsState.lat, GpsState.lon),
+                String.format(Locale.US, "%.0f m", GpsState.accuracy)
             )
         } else {
-            "$t aguardando sinal... ${GpsState.used}/${GpsState.total}"
+            FeedLine(t, "aguardando sinal...", "${GpsState.used}/${GpsState.total} sat")
         }
     }
 
