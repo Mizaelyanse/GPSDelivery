@@ -3,7 +3,11 @@
 Última atualização: 15/12/2026
 
 ## 1. Quem somos
-Responsável: [SEU NOME] — Contato: [SEU E-MAIL]
+Responsável: **Blavckbloc Soft**
+
+- E-mail: blavckbloc@outlook.com
+- WhatsApp: (19) 99517-1628
+- Instagram: @blavckbloc_soft
 
 ## 2. O que o app faz
 O GPS Delivery mantém o GPS do aparelho ativo e atualizado enquanto o usuário deixa o app ligado. Ele mostra na tela dados reais do sinal (coordenadas, precisão e satélites) e avisa quando o sinal fica fraco.

@@ -45,7 +45,7 @@ tap() {
 
 gps() {
   # Posição falsa do emulador, perto de Ribeirão Preto
-  adb emu geo fix -47.2906 -21.7183 > /dev/null 2>&1
+  adb emu geo fix -47.2906 -21.7183 550 12 > /dev/null 2>&1
 }
 
 # Espera o emulador acalmar e esconde avisos de erro do sistema
@@ -56,6 +56,8 @@ sleep 20
 fecha_avisos
 
 adb install -r "$APK"
+# Libera a bateria do app (como o motoboy faria pelo aviso do app)
+adb shell dumpsys deviceidle whitelist +$PKG > /dev/null
 adb shell cmd location set-location-enabled true 2>/dev/null
 gps
 
@@ -88,7 +90,7 @@ sleep 1
 print pronto_para_ligar
 
 # Liga (o botão não muda de lugar; a tela ligada anima e não dá para ler)
-for i in $(seq 1 40); do gps; sleep 0.5; done &
+for i in $(seq 1 160); do gps; sleep 0.5; done &
 adb shell input tap $BTN
 sleep 8
 print ligado anima
@@ -105,8 +107,13 @@ adb shell am start -n $PKG/.MainActivity
 sleep 1
 print volta_do_segundo_plano anima
 
+# Espera completar mais de 1 minuto ligado para aparecer o resumo do turno
+sleep 50
 adb shell input tap $BTN
-sleep 1.5
+sleep 2
+print resumo_do_turno
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 print desligado
 wait
 ls -l "$OUT"

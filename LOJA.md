@@ -34,6 +34,13 @@ Privacidade de verdade:
 Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garante mais corridas ou ganhos. Ele mantém o GPS ativo e mostra o que o seu celular está recebendo.
 
 **Categoria:** Mapas e navegação
+**Preço:** app pago, com pagamento único (definir o valor no Play Console; exige o perfil de pagamentos da conta)
+
+**Contato do desenvolvedor (ficha da loja)**
+- E-mail: blavckbloc@outlook.com
+- Telefone/WhatsApp: +55 19 99517-1628
+- Site: https://www.instagram.com/blavckbloc_soft
+- Política de privacidade: https://github.com/Mizaelyanse/GPSDelivery/blob/main/PRIVACIDADE.md
 **Classificação indicativa:** Livre (responder o questionário sem conteúdo sensível)
 
 ## Segurança dos dados (Data safety)
@@ -54,8 +61,10 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 - Serviço em primeiro plano de localização e manter o celular acordado (WakeLock).
 
 ## Antes de enviar
-1. Preencher nome e e-mail em `PRIVACIDADE.md` e nos termos do app.
-2. Publicar a política de privacidade num link público (o link deste arquivo no GitHub serve).
-3. Criar a chave de envio e os secrets do GitHub; rodar "Versão da loja (AAB)".
+1. ~~Contato nos termos e na política~~ (feito).
+2. ~~Política de privacidade em link público~~ (feito: link acima).
+3. Criar os 4 secrets da chave no GitHub e rodar "Versão da loja (AAB)".
+6. Gravar o vídeo da declaração de localização (ver acima).
+7. Criar a conta no Play Console (US$ 25) e o perfil de pagamentos (necessário para app pago).
 4. Conta pessoal nova: teste fechado com pelo menos 12 testadores por 14 dias antes da produção.
 5. Imagens: ícone 512×512 (já existe), imagem de destaque 1024×500 e pelo menos 2 prints do celular (os prints do ramo `prints` servem de base).
