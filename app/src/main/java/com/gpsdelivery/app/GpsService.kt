@@ -38,6 +38,15 @@ const val ALERTA_INTERVALO_MIN_MS = 60_000L
 /** De quanto em quanto tempo o serviço confere o sinal. */
 const val VERIFICACAO_MS = 1_000L
 
+// ===== Status da notificação fixa (ajuste aqui) =====
+/** De quanto em quanto tempo a notificação fixa é atualizada. */
+const val STATUS_MS = 3_000L
+/** Precisão máxima (m) e satélites mínimos para "GPS ótimo". */
+const val STATUS_OTIMO_M = 5f
+const val STATUS_OTIMO_SAT = 8
+/** Precisão máxima (m) para "GPS bom". Acima de ALERTA_PRECISAO_M é "GPS fraco". */
+const val STATUS_BOM_M = 15f
+
 object GpsState {
     @Volatile var running = false
     @Volatile var lat = 0.0
@@ -71,10 +80,16 @@ class GpsService : Service(), LocationListener {
     private var lowSatsSince = 0L
     private var alertShowing = false
     private var lastAlertAt = 0L
+    private var lastStatusAt = 0L
 
     private val checker = object : Runnable {
         override fun run() {
             checkSignal()
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastStatusAt >= STATUS_MS) {
+                lastStatusAt = now
+                updateStatus()
+            }
             handler.postDelayed(this, VERIFICACAO_MS)
         }
     }
@@ -120,20 +135,11 @@ class GpsService : Service(), LocationListener {
                 description = "Avisa quando o GPS fica sem posição, impreciso ou com poucos satélites"
             }
         )
-        val pi = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle("GPS Delivery ativo")
-            .setContentText("Mantendo o GPS atualizado")
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentIntent(pi)
-            .setOngoing(true)
-            .build()
+        val notification = buildStatus("Aguardando sinal...")
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            startForeground(ID_STATUS, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else {
-            startForeground(1, notification)
+            startForeground(ID_STATUS, notification)
         }
     }
 
@@ -155,6 +161,44 @@ class GpsService : Service(), LocationListener {
         alertShowing = false
         handler.removeCallbacks(checker)
         handler.postDelayed(checker, VERIFICACAO_MS)
+    }
+
+    private fun buildStatus(text: String): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("GPS Delivery ativo")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun statusText(): String {
+        val sats = "${GpsState.used} sat"
+        val sinceFix = SystemClock.elapsedRealtime() - lastFixAt
+        if (lastFixAt == 0L || sinceFix > ALERTA_SEM_POSICAO_MS) {
+            return "Aguardando sinal · $sats"
+        }
+        val acc = GpsState.accuracy
+        val label = when {
+            acc <= STATUS_OTIMO_M && GpsState.used >= STATUS_OTIMO_SAT -> "GPS ótimo"
+            acc <= STATUS_BOM_M -> "GPS bom"
+            acc <= ALERTA_PRECISAO_M -> "GPS regular"
+            else -> "GPS fraco"
+        }
+        return String.format(Locale.US, "%s · %s · ±%.0f m", label, sats, acc)
+    }
+
+    private fun updateStatus() {
+        try {
+            getSystemService(NotificationManager::class.java)
+                .notify(ID_STATUS, buildStatus(statusText()))
+        } catch (e: Exception) {
+        }
     }
 
     private fun checkSignal() {
@@ -247,6 +291,7 @@ class GpsService : Service(), LocationListener {
     companion object {
         private const val CHANNEL = "gps_delivery"
         private const val CHANNEL_ALERT = "gps_alerta"
+        private const val ID_STATUS = 1
         private const val ID_ALERT = 2
     }
 }
