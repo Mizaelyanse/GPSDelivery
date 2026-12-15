@@ -27,6 +27,7 @@ import android.text.TextUtils
 import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -289,6 +290,16 @@ class MainActivity : Activity() {
         )
         qParams.setMargins(dp(8), 0, 0, 0)
         titleRow.addView(quality, qParams)
+        // Seta discreta: o cartão abre o mapa do céu
+        val seta = TextView(this)
+        seta.text = "›"
+        seta.setTextColor(Color.rgb(170, 170, 170))
+        seta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+        val setaParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        setaParams.setMargins(dp(6), 0, 0, 0)
+        titleRow.addView(seta, setaParams)
         info.addView(titleRow)
         stats = TextView(this)
         stats.setTextColor(Color.rgb(60, 60, 60))
@@ -306,6 +317,8 @@ class MainActivity : Activity() {
             info,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
+        top.contentDescription = "Dados do GPS. Toque para ver o mapa do céu"
+        top.setOnClickListener { showCeu() }
         content.addView(top)
         syncPanel()
 
@@ -363,7 +376,14 @@ class MainActivity : Activity() {
         btn.setTypeface(Typeface.DEFAULT_BOLD)
         btn.gravity = Gravity.CENTER
         btn.background = box
-        btn.setOnClickListener { onToggle() }
+        btn.setOnClickListener {
+            // Vibração curta para confirmar o toque sem olhar a tela
+            it.performHapticFeedback(
+                if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
+                else HapticFeedbackConstants.VIRTUAL_KEY
+            )
+            onToggle()
+        }
         // Linha de baixo: apps girando à esquerda e o botão no centro
         orbita = OrbitaApps(this, ORANGE)
         orbita.setOnClickListener {
@@ -515,7 +535,11 @@ class MainActivity : Activity() {
             splash.animate().alpha(0f).setDuration(300).withEndAction {
                 splash.visibility = View.GONE
                 setLightBars(true)
-                if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
+                if (!prefs.getBoolean(KEY_TERMS, false)) {
+                    showTerms()
+                } else if (GpsService.estavaLigado(this) && !GpsState.running) {
+                    showFechado()
+                }
             }.start()
         }, INTRO_MS + SPLASH_MS)
     }
@@ -735,6 +759,89 @@ class MainActivity : Activity() {
         )
     }
 
+    /** O GPS estava ligado e o celular fechou o app: avisa e oferece o ajuste da bateria. */
+    private fun showFechado() {
+        GpsService.marcarLigado(this, false)
+        AlertDialog.Builder(this)
+            .setTitle("O GPS Delivery foi fechado")
+            .setMessage(
+                "Ele estava ligado, mas foi fechado, provavelmente pelo próprio celular " +
+                    "para economizar bateria. Toque em ON para religar.\n\n" +
+                    "Para evitar, deixe a bateria do GPS Delivery como \"Sem restrição\"."
+            )
+            .setPositiveButton("OK", null)
+            .setNeutralButton("AJUSTAR BATERIA") { _, _ -> openBatterySettings() }
+            .show()
+    }
+
+    private fun openBatterySettings() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            Toast.makeText(
+                this, "Toque em Bateria e escolha \"Sem restrição\"", Toast.LENGTH_LONG
+            ).show()
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } else {
+            Toast.makeText(
+                this, "Procure GPS Delivery e escolha \"Não otimizar\"", Toast.LENGTH_LONG
+            ).show()
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    /** Mapa do céu com os satélites de agora e o indicador de L5. */
+    private fun showCeu() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        val ceu = CeuView(this, ORANGE)
+        box.addView(
+            ceu,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        val info = TextView(this)
+        info.setTextColor(Color.rgb(60, 60, 60))
+        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        info.setPadding(0, dp(10), 0, 0)
+        box.addView(info)
+
+        fun atualizar() {
+            val sats = GpsState.satelites
+            val emUso = sats.count { it.emUso }
+            val l5 = when {
+                !GpsState.running -> "ligue o GPS para verificar"
+                GpsState.l5 -> "sim, o celular está recebendo"
+                else -> "não detectado agora"
+            }
+            info.text = "Satélites: ${sats.size} vistos, $emUso em uso\n" +
+                "GPS de duas frequências (L5): $l5\n\n" +
+                "Verde: usado na posição · Cinza: visto, não usado\n" +
+                "Bolinha maior = sinal mais forte · Anel laranja = L5\n" +
+                "G GPS · R GLONASS · E Galileo · C BeiDou"
+            ceu.invalidate()
+        }
+        atualizar()
+        val tick = object : Runnable {
+            override fun run() {
+                atualizar()
+                handler.postDelayed(this, 1000)
+            }
+        }
+        handler.postDelayed(tick, 1000)
+        AlertDialog.Builder(this)
+            .setTitle("Céu do GPS")
+            .setView(box)
+            .setPositiveButton("FECHAR", null)
+            .setOnDismissListener { handler.removeCallbacks(tick) }
+            .show()
+    }
+
     private fun showTerms() {
         AlertDialog.Builder(this)
             .setTitle("Termos de uso e consentimento")
@@ -758,7 +865,11 @@ class MainActivity : Activity() {
             box.setColor(GREEN)
             btn.text = "ON"
             btn.contentDescription = "Ligar GPS"
-            feed.dica = "Toque em ON para começar"
+            feed.dica = if (AppsEscolhidos.corrida == null || AppsEscolhidos.navegacao == null) {
+                "Toque em ON e escolha seus 2 apps"
+            } else {
+                "Toque em ON para começar"
+            }
         }
         orbita.contentDescription = "Apps escolhidos. Toque e segure para trocar"
 
@@ -798,6 +909,7 @@ class MainActivity : Activity() {
             val turnoMs = GpsState.turnoMs
             val bomMs = GpsState.turnoBomMs
             val alertas = GpsState.turnoAlertas
+            GpsService.marcarLigado(this, false)
             stopService(Intent(this, GpsService::class.java))
             GpsState.reset()
             showResumo(turnoMs, bomMs, alertas)

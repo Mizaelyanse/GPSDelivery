@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
@@ -28,6 +29,8 @@ import java.util.Locale
 // ===== Limites do alerta de GPS fraco (ajuste aqui) =====
 /** Tempo máximo sem posição nova antes de alertar. */
 const val ALERTA_SEM_POSICAO_MS = 8_000L
+/** Tolerância para o PRIMEIRO sinal depois de ligar (pode demorar, principalmente em casa). */
+const val ALERTA_PRIMEIRO_FIX_MS = 60_000L
 /** Precisão (em metros) acima da qual avisamos "abaixo do normal" (só quando bem ruim). */
 const val ALERTA_PRECISAO_M = 50f
 /** Por quanto tempo seguido a precisão precisa ficar ruim para alertar. */
@@ -67,6 +70,16 @@ fun qualidadeGps(acc: Float, used: Int): Qualidade = when {
     else -> Qualidade.FRACO
 }
 
+/** Um satélite visto agora (para o mapa do céu). */
+class Satelite(
+    val azimute: Float,
+    val elevacao: Float,
+    val sinal: Float,
+    val emUso: Boolean,
+    val sistema: Int,
+    val l5: Boolean
+)
+
 /** Uma leitura do GPS, guardada só na memória para a lista da tela. */
 class Leitura(
     val timeMs: Long,
@@ -90,6 +103,10 @@ object GpsState {
     @Volatile var used = 0
     @Volatile var total = 0
     @Volatile var lastFixMs = 0L
+    /** Satélites vistos agora (só na memória). */
+    @Volatile var satelites: List<Satelite> = emptyList()
+    /** Algum satélite visto na frequência L5/E5a (GPS de duas frequências). */
+    @Volatile var l5 = false
 
     fun reset() {
         running = false
@@ -99,6 +116,8 @@ object GpsState {
         used = 0
         total = 0
         lastFixMs = 0L
+        satelites = emptyList()
+        l5 = false
         leituras.clear()
         turnoMs = 0L
         turnoBomMs = 0L
@@ -138,6 +157,7 @@ class GpsService : Service(), LocationListener {
     private var badAccuracySince = 0L
     private var lowSatsSince = 0L
     private var lastCheckAt = 0L
+    private var lastWakeRenew = 0L
     private var alertShowing = false
     private var lastAlertAt = 0L
     private var lastStatusAt = 0L
@@ -174,11 +194,26 @@ class GpsService : Service(), LocationListener {
     private val gnss = object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(status: GnssStatus) {
             var used = 0
+            var l5 = false
+            val lista = ArrayList<Satelite>(status.satelliteCount)
             for (i in 0 until status.satelliteCount) {
                 if (status.usedInFix(i)) used++
+                // L5 / E5a: cerca de 1176 MHz (segunda frequência, mais precisa na cidade)
+                val sat5 = status.hasCarrierFrequencyHz(i) &&
+                    status.getCarrierFrequencyHz(i) in 1_164e6f..1_189e6f
+                if (sat5) l5 = true
+                lista.add(
+                    Satelite(
+                        status.getAzimuthDegrees(i), status.getElevationDegrees(i),
+                        status.getCn0DbHz(i), status.usedInFix(i),
+                        status.getConstellationType(i), sat5
+                    )
+                )
             }
             GpsState.used = used
             GpsState.total = status.satelliteCount
+            GpsState.satelites = lista
+            GpsState.l5 = l5
         }
     }
 
@@ -190,6 +225,14 @@ class GpsService : Service(), LocationListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_DESLIGAR) {
+            // Botão "Desligar" da notificação: desliga como o OFF do app
+            marcarLigado(this, false)
+            AppsEscolhidos.limpar()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             startAsForeground()
             if (!GpsState.running) startUpdates()
@@ -230,9 +273,13 @@ class GpsService : Service(), LocationListener {
         lm.registerGnssStatusCallback(gnss, Handler(Looper.getMainLooper()))
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gpsdelivery:wl").apply {
-            acquire(12 * 60 * 60 * 1000L)
+            // Sem contagem: cada renovação só estica o prazo (turnos de mais de 12 h)
+            setReferenceCounted(false)
+            acquire(WAKELOCK_MS)
         }
+        lastWakeRenew = SystemClock.elapsedRealtime()
         GpsState.running = true
+        marcarLigado(this, true)
         startedAt = SystemClock.elapsedRealtime()
         lastFixAt = 0L
         badAccuracySince = 0L
@@ -291,6 +338,40 @@ class GpsService : Service(), LocationListener {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .apply {
+                // Atalhos: os 2 apps escolhidos e "Desligar"
+                var req = 10
+                for (pacote in listOfNotNull(AppsEscolhidos.corrida, AppsEscolhidos.navegacao)) {
+                    val abrir = packageManager.getLaunchIntentForPackage(pacote) ?: continue
+                    val nome = try {
+                        packageManager.getApplicationLabel(
+                            packageManager.getApplicationInfo(pacote, 0)
+                        ).toString()
+                    } catch (e: Exception) {
+                        continue
+                    }
+                    val piApp = PendingIntent.getActivity(
+                        this@GpsService, req++, abrir, PendingIntent.FLAG_IMMUTABLE
+                    )
+                    addAction(
+                        Notification.Action.Builder(
+                            Icon.createWithResource(this@GpsService, android.R.drawable.ic_menu_send),
+                            nome, piApp
+                        ).build()
+                    )
+                }
+                val piStop = PendingIntent.getService(
+                    this@GpsService, 20,
+                    Intent(this@GpsService, GpsService::class.java).setAction(ACTION_DESLIGAR),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+                addAction(
+                    Notification.Action.Builder(
+                        Icon.createWithResource(
+                            this@GpsService, android.R.drawable.ic_menu_close_clear_cancel
+                        ),
+                        "Desligar", piStop
+                    ).build()
+                )
                 // Mostra a notificação fixa na hora (o Android atrasa até 10 s)
                 if (Build.VERSION.SDK_INT >= 31) {
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
@@ -321,6 +402,12 @@ class GpsService : Service(), LocationListener {
     private fun checkSignal() {
         val now = SystemClock.elapsedRealtime()
 
+        // Mantém o celular acordado enquanto estiver ligado, mesmo após 12 h
+        if (now - lastWakeRenew > WAKELOCK_RENOVA_MS) {
+            wakeLock?.acquire(WAKELOCK_MS)
+            lastWakeRenew = now
+        }
+
         // Resumo do turno: tempo ligado e tempo com GPS bom
         GpsState.turnoMs = now - startedAt
         val dt = if (lastCheckAt == 0L) 0L else (now - lastCheckAt).coerceAtMost(5_000L)
@@ -347,7 +434,13 @@ class GpsService : Service(), LocationListener {
         }
 
         val sinceFix = now - (if (lastFixAt > 0) lastFixAt else startedAt)
+        // Antes do primeiro sinal, espera mais e não julga precisão nem satélites
+        val esperandoPrimeiro = lastFixAt == 0L
         val reason: Pair<String, String>? = when {
+            esperandoPrimeiro && sinceFix <= ALERTA_PRIMEIRO_FIX_MS -> null
+            esperandoPrimeiro ->
+                "GPS sem sinal" to "Nenhuma posição há ${sinceFix / 1000} s desde que ligou. " +
+                    "Se possível, vá para um local aberto."
             sinceFix > ALERTA_SEM_POSICAO_MS ->
                 "GPS sem posição nova" to "Sem posição nova há ${sinceFix / 1000} s. " +
                     "Se possível, fique em local aberto."
@@ -452,6 +545,25 @@ class GpsService : Service(), LocationListener {
     }
 
     companion object {
+        const val ACTION_DESLIGAR = "com.gpsdelivery.app.DESLIGAR"
+        /** Prazo do WakeLock e de quanto em quanto tempo ele é renovado. */
+        private const val WAKELOCK_MS = 12 * 60 * 60 * 1000L
+        private const val WAKELOCK_RENOVA_MS = 30 * 60 * 1000L
+        private const val PREFS = "gpsdelivery"
+        private const val KEY_LIGADO = "gps_ligado"
+
+        /**
+         * Guarda se o GPS foi ligado (true) e só volta a false quando o usuário desliga.
+         * Se o celular fechar o app, continua true e a tela avisa na próxima abertura.
+         */
+        fun marcarLigado(ctx: Context, ligado: Boolean) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_LIGADO, ligado).apply()
+        }
+
+        fun estavaLigado(ctx: Context): Boolean =
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LIGADO, false)
+
         private const val CHANNEL = "gps_delivery"
         private const val CHANNEL_ALERT = "gps_alerta"
         private const val ID_STATUS = 1
