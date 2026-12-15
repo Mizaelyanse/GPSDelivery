@@ -1,0 +1,10 @@
+# Arquivos gerados pelo Android Studio e pelo build (não vão para o GitHub)
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+local.properties
+.DS_Store
+captures/
+.kotlin/
