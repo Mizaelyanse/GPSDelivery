@@ -147,8 +147,7 @@ class MainActivity : Activity() {
     private lateinit var gate: FrameLayout
     private lateinit var title: TextView
     private lateinit var stats: TextView
-    private lateinit var slotCorrida: SlotApp
-    private lateinit var slotNavegacao: SlotApp
+    private lateinit var orbita: OrbitaApps
 
     private var lastShownMs = 0L
 
@@ -182,7 +181,7 @@ class MainActivity : Activity() {
 
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(12), dp(12), dp(12), dp(12))
+        content.setPadding(dp(12), dp(12), dp(12), dp(6))
         root.addView(
             content,
             FrameLayout.LayoutParams(
@@ -279,35 +278,30 @@ class MainActivity : Activity() {
         btn.gravity = Gravity.CENTER
         btn.background = box
         btn.setOnClickListener { onToggle() }
-        val btnParams = LinearLayout.LayoutParams(dp(92), dp(92))
-        btnParams.gravity = Gravity.CENTER_HORIZONTAL
-        btnParams.setMargins(0, dp(16), 0, 0)
-        content.addView(btn, btnParams)
-
-        slotCorrida = SlotApp(
-            this, "App de trabalho",
-            "Selecione seu app de trabalho", "Ex.: iFood, 99Food, Keeta, Uber",
-            ORANGE, { AppsEscolhidos.corrida }, { AppsEscolhidos.corrida = it },
-            { refreshBanner() }
+        // Linha de baixo: apps girando à esquerda e o botão no centro
+        orbita = OrbitaApps(this, ORANGE)
+        orbita.setOnClickListener {
+            Toast.makeText(this, "Aperte e segure para mudar os apps", Toast.LENGTH_SHORT).show()
+        }
+        orbita.setOnLongClickListener {
+            EscolhaApp.escolherOsDois(this) { orbita.atualizar(); refreshBanner() }
+            true
+        }
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val orbParams = LinearLayout.LayoutParams(dp(92), dp(92))
+        orbParams.setMargins(0, 0, dp(16), 0)
+        row.addView(orbita, orbParams)
+        row.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
+        // Espaço vazio à direita, do tamanho dos apps, para o botão ficar no centro
+        row.addView(View(this), LinearLayout.LayoutParams(dp(108), dp(92)))
+        val rowParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        slotNavegacao = SlotApp(
-            this, "App de navegação",
-            "Escolha seu app de navegação padrão", "Ex.: Google Maps, Waze",
-            ORANGE, { AppsEscolhidos.navegacao }, { AppsEscolhidos.navegacao = it },
-            { refreshBanner() }
-        )
-        val apps = LinearLayout(this)
-        apps.orientation = LinearLayout.HORIZONTAL
-        val left = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        left.setMargins(0, 0, dp(4), 0)
-        val right = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        right.setMargins(dp(4), 0, 0, 0)
-        apps.addView(slotCorrida, left)
-        apps.addView(slotNavegacao, right)
-        val appsParams = LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT)
-        appsParams.gravity = Gravity.CENTER_HORIZONTAL
-        appsParams.setMargins(0, dp(12), 0, 0)
-        content.addView(apps, appsParams)
+        rowParams.gravity = Gravity.CENTER_HORIZONTAL
+        rowParams.setMargins(0, dp(12), 0, 0)
+        content.addView(row, rowParams)
 
         // ===== Tela de permissão: só o aviso, até ativar "o tempo todo" =====
         gate = FrameLayout(this)
@@ -389,9 +383,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Permissões dos apps escolhidos podem ter mudado nas configurações
-        slotCorrida.atualizar()
-        slotNavegacao.atualizar()
+        orbita.atualizar()
         // Ao voltar, a lista é refeita com as leituras feitas em segundo plano
         feed.clear()
         lastShownMs = 0L
@@ -492,6 +484,7 @@ class MainActivity : Activity() {
     }
 
     private fun syncButton() {
+        orbita.girando = GpsState.running
         if (GpsState.running) {
             box.setColor(RED)
             btn.text = "OFF"
@@ -536,8 +529,7 @@ class MainActivity : Activity() {
             syncButton()
             // Ao desligar, os apps escolhidos são desconectados
             AppsEscolhidos.limpar()
-            slotCorrida.atualizar()
-            slotNavegacao.atualizar()
+            orbita.atualizar()
             return
         }
         if (!prefs.getBoolean(KEY_TERMS, false)) {
@@ -546,14 +538,25 @@ class MainActivity : Activity() {
         }
         if (!askPermissions()) return
         // Só liga depois de escolher os 2 apps
+        val mudou = { orbita.atualizar(); refreshBanner() }
         if (AppsEscolhidos.corrida == null) {
-            slotCorrida.escolher {
-                if (AppsEscolhidos.navegacao == null) slotNavegacao.escolher()
+            EscolhaApp.abrir(
+                this, EscolhaApp.PERGUNTA_TRABALHO, EscolhaApp.EXEMPLOS_TRABALHO
+            ) { p ->
+                AppsEscolhidos.corrida = p
+                mudou()
+                if (AppsEscolhidos.navegacao == null) {
+                    EscolhaApp.abrir(
+                        this, EscolhaApp.PERGUNTA_NAVEGACAO, EscolhaApp.EXEMPLOS_NAVEGACAO
+                    ) { n -> AppsEscolhidos.navegacao = n; mudou() }
+                }
             }
             return
         }
         if (AppsEscolhidos.navegacao == null) {
-            slotNavegacao.escolher()
+            EscolhaApp.abrir(
+                this, EscolhaApp.PERGUNTA_NAVEGACAO, EscolhaApp.EXEMPLOS_NAVEGACAO
+            ) { n -> AppsEscolhidos.navegacao = n; mudou() }
             return
         }
         startGps()
@@ -659,7 +662,7 @@ class MainActivity : Activity() {
 O GPS Delivery mantém o GPS do seu aparelho ativo e atualizado enquanto estiver ligado, para ajudar a manter o sinal estável.
 
 2. Dados utilizados
-Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado. Para você escolher os atalhos de apps, o GPS Delivery lê a lista de apps instalados e se eles têm permissão de localização; isso fica só na memória do aparelho e é apagado ao desligar.
+Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado. Para você escolher seus 2 apps, o GPS Delivery lê a lista de apps instalados; isso fica só na memória do aparelho e é apagado ao desligar.
 
 3. Finalidade
 Somente manter o GPS estável e mostrar essas informações na tela do app.
