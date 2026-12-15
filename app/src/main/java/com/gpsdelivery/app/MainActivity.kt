@@ -50,7 +50,8 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rowH = 40f * d
-    private val speed = 0.05f * d
+    /** Sobe uma linha por segundo, o mesmo ritmo das leituras do serviço. */
+    private val speed = rowH / 1000f
     private val pad = 14f * d
     private var textSize = 14f * d
 
@@ -60,11 +61,14 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
         line.strokeWidth = 1f * d
     }
 
-    val intervalMs: Long
-        get() = (rowH / speed).toLong()
+    /** Adiciona uma linha; ageMs = há quanto tempo a leitura foi feita. */
+    fun push(data: FeedLine, ageMs: Long) {
+        lines.add(Line(data, SystemClock.uptimeMillis() - ageMs.coerceAtLeast(0L)))
+        invalidate()
+    }
 
-    fun push(data: FeedLine) {
-        lines.add(Line(data, SystemClock.uptimeMillis()))
+    fun clear() {
+        lines.clear()
         invalidate()
     }
 
@@ -145,13 +149,15 @@ class MainActivity : Activity() {
     private lateinit var slotCorrida: SlotApp
     private lateinit var slotNavegacao: SlotApp
 
+    private var lastShownMs = 0L
+
     private val ticker = object : Runnable {
         override fun run() {
-            if (GpsState.running) feed.push(makeLine())
+            pushNewReadings()
             syncButton()
             syncPanel()
             refreshBanner()
-            handler.postDelayed(this, feed.intervalMs)
+            handler.postDelayed(this, TICK_MS)
         }
     }
 
@@ -373,6 +379,9 @@ class MainActivity : Activity() {
         // Permissões dos apps escolhidos podem ter mudado nas configurações
         slotCorrida.atualizar()
         slotNavegacao.atualizar()
+        // Ao voltar, a lista é refeita com as leituras feitas em segundo plano
+        feed.clear()
+        lastShownMs = 0L
         handler.post(ticker)
     }
 
@@ -474,16 +483,30 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun makeLine(): FeedLine {
-        val t = clock.format(Date())
-        return if (GpsState.lastFixMs > 0) {
+    /** Mostra na lista as leituras do serviço que ainda não apareceram. */
+    private fun pushNewReadings() {
+        if (GpsState.leituras.isEmpty()) {
+            lastShownMs = 0L
+            return
+        }
+        val now = System.currentTimeMillis()
+        for (r in GpsState.leituras) {
+            if (r.timeMs <= lastShownMs) continue
+            feed.push(makeLine(r), now - r.timeMs)
+            lastShownMs = r.timeMs
+        }
+    }
+
+    private fun makeLine(r: Leitura): FeedLine {
+        val t = clock.format(Date(r.timeMs))
+        return if (r.fix) {
             FeedLine(
                 t,
-                String.format(Locale.US, "%.6f %.6f", GpsState.lat, GpsState.lon),
-                String.format(Locale.US, "%.0f m", GpsState.accuracy)
+                String.format(Locale.US, "%.6f %.6f", r.lat, r.lon),
+                String.format(Locale.US, "%.0f m", r.accuracy)
             )
         } else {
-            FeedLine(t, "aguardando sinal...", "${GpsState.used}/${GpsState.total} sat")
+            FeedLine(t, "aguardando sinal...", "${r.used}/${r.total} sat")
         }
     }
 
@@ -491,6 +514,7 @@ class MainActivity : Activity() {
         if (GpsState.running) {
             stopService(Intent(this, GpsService::class.java))
             GpsState.reset()
+            feed.clear()
             syncButton()
             // Ao desligar, os apps escolhidos são desconectados
             AppsEscolhidos.limpar()
@@ -585,6 +609,7 @@ class MainActivity : Activity() {
         private val ORANGE = Color.rgb(0xFC, 0x5C, 0x01)
         private val GREEN = Color.rgb(0, 160, 50)
         private val RED = Color.rgb(210, 20, 20)
+        private const val TICK_MS = 250L
         private const val KEY_TERMS = "terms_ok"
         private const val KEY_ASKED_BG = "asked_bg"
 
@@ -599,7 +624,7 @@ Sua localização (latitude, longitude e precisão) e informações do sinal de 
 Somente manter o GPS estável e mostrar essas informações na tela do app.
 
 4. Armazenamento e compartilhamento
-Os dados são usados apenas no seu aparelho, em tempo real. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
+Os dados são usados apenas no seu aparelho, em tempo real. As leituras dos últimos 2 minutos ficam apenas na memória, para a lista da tela, e são apagadas ao desligar. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
 
 5. Localização em segundo plano
 Com a permissão "Permitir o tempo todo", o app continua lendo a localização com a tela bloqueada ou com outro app aberto, enquanto estiver ligado. Uma notificação fixa informa que ele está ativo.

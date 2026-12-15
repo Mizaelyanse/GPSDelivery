@@ -47,7 +47,22 @@ const val STATUS_OTIMO_SAT = 8
 /** Precisão máxima (m) para "GPS bom". Acima de ALERTA_PRECISAO_M é "GPS fraco". */
 const val STATUS_BOM_M = 15f
 
+/** Uma leitura do GPS, guardada só na memória para a lista da tela. */
+class Leitura(
+    val timeMs: Long,
+    val fix: Boolean,
+    val lat: Double,
+    val lon: Double,
+    val accuracy: Float,
+    val used: Int,
+    val total: Int
+)
+
 object GpsState {
+    /** Últimas leituras (1 por segundo), só na memória e apagadas ao desligar. */
+    const val MAX_LEITURAS = 120
+    val leituras = ArrayDeque<Leitura>()
+
     @Volatile var running = false
     @Volatile var lat = 0.0
     @Volatile var lon = 0.0
@@ -64,6 +79,15 @@ object GpsState {
         used = 0
         total = 0
         lastFixMs = 0L
+        leituras.clear()
+    }
+
+    /** Guarda a leitura atual; chamado pelo serviço, também em segundo plano. */
+    fun registrar(fresh: Boolean) {
+        leituras.addLast(
+            Leitura(System.currentTimeMillis(), fresh, lat, lon, accuracy, used, total)
+        )
+        while (leituras.size > MAX_LEITURAS) leituras.removeFirst()
     }
 }
 
@@ -86,6 +110,7 @@ class GpsService : Service(), LocationListener {
         override fun run() {
             checkSignal()
             val now = SystemClock.elapsedRealtime()
+            GpsState.registrar(lastFixAt > 0 && now - lastFixAt <= ALERTA_SEM_POSICAO_MS)
             if (now - lastStatusAt >= STATUS_MS) {
                 lastStatusAt = now
                 updateStatus()
