@@ -40,6 +40,8 @@ const val ALERTA_SATELITES_MS = 10_000L
 const val ALERTA_INTERVALO_MIN_MS = 60_000L
 /** De quanto em quanto tempo o serviço confere o sinal. */
 const val VERIFICACAO_MS = 1_000L
+/** De quanto em quanto tempo a lista da tela recebe uma linha (posição mais recente). */
+const val LEITURA_MS = 250L
 
 // ===== Status da notificação fixa (ajuste aqui) =====
 /** De quanto em quanto tempo a notificação fixa é atualizada. */
@@ -64,8 +66,8 @@ class Leitura(
 )
 
 object GpsState {
-    /** Últimas leituras (1 por segundo), só na memória e apagadas ao desligar. */
-    const val MAX_LEITURAS = 120
+    /** Leituras dos últimos 2 minutos, só na memória e apagadas ao desligar. */
+    const val MAX_LEITURAS = (120_000L / LEITURA_MS).toInt()
     val leituras = ArrayDeque<Leitura>()
 
     @Volatile var running = false
@@ -119,11 +121,19 @@ class GpsService : Service(), LocationListener {
     }
     private var powerReceiverOn = false
 
+    /** Anota a posição mais recente para a lista da tela, também em segundo plano. */
+    private val recorder = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtime()
+            GpsState.registrar(lastFixAt > 0 && now - lastFixAt <= ALERTA_SEM_POSICAO_MS)
+            handler.postDelayed(this, LEITURA_MS)
+        }
+    }
+
     private val checker = object : Runnable {
         override fun run() {
             checkSignal()
             val now = SystemClock.elapsedRealtime()
-            GpsState.registrar(lastFixAt > 0 && now - lastFixAt <= ALERTA_SEM_POSICAO_MS)
             if (now - lastStatusAt >= STATUS_MS) {
                 lastStatusAt = now
                 updateStatus()
@@ -186,7 +196,8 @@ class GpsService : Service(), LocationListener {
     @Suppress("DEPRECATION")
     private fun startUpdates() {
         GpsState.reset()
-        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
+        // 0 ms = o mais rápido que o GPS do celular conseguir (normalmente 1 por segundo)
+        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, this)
         lm.registerGnssStatusCallback(gnss, Handler(Looper.getMainLooper()))
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gpsdelivery:wl").apply {
@@ -200,6 +211,8 @@ class GpsService : Service(), LocationListener {
         alertShowing = false
         handler.removeCallbacks(checker)
         handler.postDelayed(checker, VERIFICACAO_MS)
+        handler.removeCallbacks(recorder)
+        handler.post(recorder)
         if (!powerReceiverOn) {
             registerReceiver(
                 powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -343,6 +356,7 @@ class GpsService : Service(), LocationListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(checker)
+        handler.removeCallbacks(recorder)
         try {
             if (powerReceiverOn) unregisterReceiver(powerReceiver)
             powerReceiverOn = false

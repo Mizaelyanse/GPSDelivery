@@ -50,8 +50,8 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rowH = 40f * d
-    /** Sobe uma linha por segundo, o mesmo ritmo das leituras do serviço. */
-    private val speed = rowH / 1000f
+    /** Sobe uma linha a cada LEITURA_MS, o mesmo ritmo das anotações do serviço. */
+    private val speed = rowH / LEITURA_MS
     private val pad = 14f * d
     private var textSize = 14f * d
 
@@ -623,7 +623,7 @@ class MainActivity : Activity() {
         private val ORANGE = Color.rgb(0xFC, 0x5C, 0x01)
         private val GREEN = Color.rgb(0, 160, 50)
         private val RED = Color.rgb(210, 20, 20)
-        private const val TICK_MS = 250L
+        private const val TICK_MS = 100L
         private const val KEY_TERMS = "terms_ok"
         private const val KEY_ASKED_BG = "asked_bg"
 
