@@ -3,6 +3,7 @@ package com.gpsdelivery.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -18,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.SpannableStringBuilder
@@ -73,6 +75,15 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
         lines.clear()
         invalidate()
     }
+
+    /** Texto no meio da lista quando ela está vazia (ex.: app desligado). */
+    var dica: String? = null
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -133,7 +144,15 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
 
             canvas.drawLine(pad, top + rowH, w - pad, top + rowH, line)
         }
-        if (lines.isNotEmpty()) postInvalidateOnAnimation()
+        if (lines.isNotEmpty()) {
+            postInvalidateOnAnimation()
+        } else {
+            dica?.let {
+                paint.color = Color.rgb(150, 150, 150)
+                paint.textSize = textSize
+                canvas.drawText(it, (w - paint.measureText(it)) / 2f, h / 2f, paint)
+            }
+        }
     }
 }
 
@@ -148,6 +167,10 @@ class MainActivity : Activity() {
     private lateinit var banner: TextView
     private lateinit var gate: FrameLayout
     private lateinit var title: TextView
+    private lateinit var quality: TextView
+    private lateinit var aviso: TextView
+    private var avisoAcao: (() -> Unit)? = null
+    private var ticks = 0
     private lateinit var stats: TextView
     private lateinit var orbita: OrbitaApps
 
@@ -159,6 +182,8 @@ class MainActivity : Activity() {
             syncButton()
             syncPanel()
             refreshBanner()
+            // Diagnóstico a cada ~2 s (consultas ao sistema)
+            if (ticks++ % 20 == 0) checkDiagnostico()
             handler.postDelayed(this, TICK_MS)
         }
     }
@@ -208,6 +233,7 @@ class MainActivity : Activity() {
         logo.scaleType = ImageView.ScaleType.CENTER_CROP
         logo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
         logo.clipToOutline = true
+        logo.contentDescription = "GPS Delivery"
         top.addView(logo, LinearLayout.LayoutParams(dp(52), dp(52)))
 
         val sep = View(this)
@@ -225,7 +251,23 @@ class MainActivity : Activity() {
         title.setTypeface(Typeface.DEFAULT_BOLD)
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
-        info.addView(title)
+        // Linha do título: modelo do celular e, à direita, a qualidade do sinal
+        val titleRow = LinearLayout(this)
+        titleRow.orientation = LinearLayout.HORIZONTAL
+        titleRow.gravity = Gravity.CENTER_VERTICAL
+        titleRow.addView(
+            title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        quality = TextView(this)
+        quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        quality.setTypeface(Typeface.DEFAULT_BOLD)
+        quality.maxLines = 1
+        val qParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        qParams.setMargins(dp(8), 0, 0, 0)
+        titleRow.addView(quality, qParams)
+        info.addView(titleRow)
         stats = TextView(this)
         stats.setTextColor(Color.rgb(60, 60, 60))
         stats.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -245,6 +287,26 @@ class MainActivity : Activity() {
         content.addView(top)
         syncPanel()
 
+        // ===== Aviso de diagnóstico: só aparece quando algo atrapalha o GPS =====
+        aviso = TextView(this)
+        aviso.setTextColor(RED)
+        aviso.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        aviso.setTypeface(Typeface.DEFAULT_BOLD)
+        aviso.setPadding(dp(12), dp(10), dp(12), dp(10))
+        aviso.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(Color.rgb(253, 236, 234))
+            setStroke(dp(1), RED)
+        }
+        aviso.visibility = View.GONE
+        aviso.setOnClickListener { avisoAcao?.invoke() }
+        val avisoParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        avisoParams.setMargins(0, dp(10), 0, 0)
+        content.addView(aviso, avisoParams)
+
         // ===== Lista ao vivo no centro =====
         val feedCard = FrameLayout(this)
         feedCard.background = GradientDrawable().apply {
@@ -255,6 +317,7 @@ class MainActivity : Activity() {
         }
         feedCard.clipToOutline = true
         feed = FeedView(this, ORANGE)
+        feed.contentDescription = "Leituras do GPS ao vivo"
         feedCard.addView(
             feed,
             FrameLayout.LayoutParams(
@@ -432,6 +495,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         orbita.atualizar()
+        ticks = 0
         // Ao voltar, a lista é refeita com as leituras feitas em segundo plano
         feed.clear()
         lastShownMs = 0L
@@ -492,6 +556,96 @@ class MainActivity : Activity() {
             "--"
         }
         stats.text = statsText(visible, used, precision)
+
+        // Qualidade do sinal ao lado do modelo do celular
+        val idade = GpsState.idadeFixMs()
+        when {
+            !on -> {
+                quality.text = "Desligado"
+                quality.setTextColor(Color.GRAY)
+            }
+            idade < 0 || idade > ALERTA_SEM_POSICAO_MS -> {
+                quality.text = "Buscando sinal"
+                quality.setTextColor(Color.GRAY)
+            }
+            else -> {
+                val q = qualidadeGps(acc, GpsState.used)
+                quality.text = q.texto
+                quality.setTextColor(
+                    when (q) {
+                        Qualidade.OTIMO, Qualidade.BOM -> GREEN
+                        Qualidade.REGULAR -> ORANGE
+                        Qualidade.FRACO -> RED
+                    }
+                )
+            }
+        }
+    }
+
+    /** Mostra o primeiro problema do celular que atrapalha o GPS, com o atalho para corrigir. */
+    private fun checkDiagnostico() {
+        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        val nm = getSystemService(NotificationManager::class.java)
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        var texto: String? = null
+        var acao: (() -> Unit)? = null
+        if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            texto = "Localização do celular desligada. Toque para ligar."
+            acao = { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+        } else if (!nm.areNotificationsEnabled()) {
+            texto = "Notificações desativadas: você não verá os alertas de GPS fraco. " +
+                "Toque para ativar."
+            acao = {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }
+        } else if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            texto = "Bateria com restrição: o Android pode fechar o app no meio do turno. " +
+                "Toque para corrigir."
+            acao = { openBatterySettings() }
+        }
+        aviso.text = texto
+        aviso.visibility = if (texto == null) View.GONE else View.VISIBLE
+        avisoAcao = acao
+    }
+
+    private fun openBatterySettings() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            Toast.makeText(
+                this, "Toque em Bateria e escolha \"Sem restrição\"", Toast.LENGTH_LONG
+            ).show()
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } else {
+            Toast.makeText(
+                this, "Procure GPS Delivery e escolha \"Não otimizar\"", Toast.LENGTH_LONG
+            ).show()
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    /** Resumo do turno, mostrado ao desligar. Não é salvo. */
+    private fun showResumo(turnoMs: Long, bomMs: Long, alertas: Int) {
+        if (turnoMs < 60_000L) return
+        val min = turnoMs / 60_000L
+        val tempo = if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+        val pct = (bomMs * 100 / turnoMs).coerceIn(0L, 100L)
+        AlertDialog.Builder(this)
+            .setTitle("Resumo do turno")
+            .setMessage(
+                "Tempo ligado: $tempo\n" +
+                    "GPS bom (até ${STATUS_REGULAR_M.toInt()} m): $pct% do tempo\n" +
+                    "Alertas de GPS fraco: $alertas\n\n" +
+                    "Este resumo não é salvo."
+            )
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun refreshBanner() {
@@ -537,10 +691,16 @@ class MainActivity : Activity() {
         if (GpsState.running) {
             box.setColor(RED)
             btn.text = "OFF"
+            btn.contentDescription = "Desligar GPS"
+            feed.dica = null
         } else {
             box.setColor(GREEN)
             btn.text = "ON"
+            btn.contentDescription = "Ligar GPS"
+            feed.dica = "Toque em ON para começar"
         }
+        orbita.contentDescription = "Apps escolhidos. Toque e segure para trocar"
+
     }
 
     /** Mostra na lista as leituras do serviço que ainda não apareceram. */
@@ -572,8 +732,12 @@ class MainActivity : Activity() {
 
     private fun onToggle() {
         if (GpsState.running) {
+            val turnoMs = GpsState.turnoMs
+            val bomMs = GpsState.turnoBomMs
+            val alertas = GpsState.turnoAlertas
             stopService(Intent(this, GpsService::class.java))
             GpsState.reset()
+            showResumo(turnoMs, bomMs, alertas)
             feed.clear()
             syncButton()
             // Ao desligar, os apps escolhidos são desconectados
@@ -683,7 +847,7 @@ Sua localização (latitude, longitude e precisão) e informações do sinal de 
 Somente manter o GPS estável e mostrar essas informações na tela do app.
 
 4. Armazenamento e compartilhamento
-Os dados são usados apenas no seu aparelho, em tempo real. As leituras dos últimos 2 minutos ficam apenas na memória, para a lista da tela, e são apagadas ao desligar. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
+Os dados são usados apenas no seu aparelho, em tempo real. As leituras dos últimos 2 minutos ficam apenas na memória, para a lista da tela, e são apagadas ao desligar. O resumo do turno (tempo ligado e qualidade do sinal) também é calculado só na memória e não é salvo. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
 
 5. Localização com a tela bloqueada
 Enquanto estiver ligado, o app continua lendo a localização com a tela bloqueada ou com outro app aberto, por meio de um serviço em primeiro plano. Uma notificação fixa informa que ele está ativo.

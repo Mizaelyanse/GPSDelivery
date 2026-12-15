@@ -9,8 +9,20 @@ mkdir -p "$OUT"
 n=0
 
 print() {
+  [ "$2" = "anima" ] || fecha_avisos
   n=$((n + 1))
   adb exec-out screencap -p > "$OUT/$(printf %02d $n)_$1.png"
+}
+
+# Fecha avisos do próprio Android ("não está respondendo") do emulador lento
+fecha_avisos() {
+  for k in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null 2>&1
+    xy=$(python3 "$DIR/ui.py" /tmp/ui.xml "texto=Wait") || return 0
+    adb shell input tap $xy
+    sleep 1
+  done
 }
 
 dump() {
@@ -19,9 +31,14 @@ dump() {
 }
 
 tap() {
-  dump
-  local xy
-  xy=$(python3 "$DIR/ui.py" /tmp/ui.xml "$1") || { echo "nao achei: $1"; return 1; }
+  local xy=""
+  for k in 1 2 3 4; do
+    fecha_avisos
+    dump
+    xy=$(python3 "$DIR/ui.py" /tmp/ui.xml "$1") && break
+    sleep 2
+  done
+  [ -n "$xy" ] || { echo "nao achei: $1" >&2; return 1; }
   adb shell input tap $xy
   echo "$xy"
 }
@@ -31,13 +48,20 @@ gps() {
   adb emu geo fix -47.2906 -21.7183 > /dev/null 2>&1
 }
 
+# Espera o emulador acalmar e esconde avisos de erro do sistema
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
+adb shell input keyevent KEYCODE_HOME
+sleep 20
+fecha_avisos
+
 adb install -r "$APK"
 adb shell cmd location set-location-enabled true 2>/dev/null
 gps
 
 adb shell am start -n $PKG/.MainActivity
-sleep 0.6
-print abertura
+sleep 0.8
+print abertura anima
 sleep 3
 print termos
 tap "texto=ACEITAR"
@@ -67,10 +91,10 @@ print pronto_para_ligar
 for i in $(seq 1 40); do gps; sleep 0.5; done &
 adb shell input tap $BTN
 sleep 8
-print ligado
+print ligado anima
 adb shell cmd statusbar expand-notifications
 sleep 2
-print notificacoes
+print notificacoes anima
 adb shell cmd statusbar collapse
 sleep 1
 
@@ -79,7 +103,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 6
 adb shell am start -n $PKG/.MainActivity
 sleep 1
-print volta_do_segundo_plano
+print volta_do_segundo_plano anima
 
 adb shell input tap $BTN
 sleep 1.5

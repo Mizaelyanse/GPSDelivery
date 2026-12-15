@@ -54,6 +54,19 @@ const val STATUS_BOM_M = 15f
 /** Precisão máxima (m) para "GPS regular". Acima disso é "GPS fraco". */
 const val STATUS_REGULAR_M = 30f
 
+/** Nível do sinal, do melhor ao pior. */
+enum class Qualidade(val texto: String) {
+    OTIMO("GPS ótimo"), BOM("GPS bom"), REGULAR("GPS regular"), FRACO("GPS fraco")
+}
+
+/** Classifica o sinal pela precisão (m) e satélites em uso. */
+fun qualidadeGps(acc: Float, used: Int): Qualidade = when {
+    acc <= STATUS_OTIMO_M && used >= STATUS_OTIMO_SAT -> Qualidade.OTIMO
+    acc <= STATUS_BOM_M -> Qualidade.BOM
+    acc <= STATUS_REGULAR_M -> Qualidade.REGULAR
+    else -> Qualidade.FRACO
+}
+
 /** Uma leitura do GPS, guardada só na memória para a lista da tela. */
 class Leitura(
     val timeMs: Long,
@@ -87,7 +100,22 @@ object GpsState {
         total = 0
         lastFixMs = 0L
         leituras.clear()
+        turnoMs = 0L
+        turnoBomMs = 0L
+        turnoAlertas = 0
     }
+
+    // ===== Resumo do turno (só na memória, apagado ao desligar) =====
+    /** Tempo ligado neste turno. */
+    @Volatile var turnoMs = 0L
+    /** Tempo com posição nova e precisão até STATUS_REGULAR_M. */
+    @Volatile var turnoBomMs = 0L
+    /** Alertas de GPS fraco mostrados neste turno. */
+    @Volatile var turnoAlertas = 0
+
+    /** Há quanto tempo (ms) chegou a última posição; -1 se nenhuma. */
+    fun idadeFixMs(): Long =
+        if (lastFixMs == 0L) -1L else System.currentTimeMillis() - lastFixMs
 
     /** Guarda a leitura atual; chamado pelo serviço, também em segundo plano. */
     fun registrar(fresh: Boolean) {
@@ -109,6 +137,7 @@ class GpsService : Service(), LocationListener {
     private var lastFixAt = 0L
     private var badAccuracySince = 0L
     private var lowSatsSince = 0L
+    private var lastCheckAt = 0L
     private var alertShowing = false
     private var lastAlertAt = 0L
     private var lastStatusAt = 0L
@@ -208,6 +237,7 @@ class GpsService : Service(), LocationListener {
         lastFixAt = 0L
         badAccuracySince = 0L
         lowSatsSince = 0L
+        lastCheckAt = 0L
         alertShowing = false
         handler.removeCallbacks(checker)
         handler.postDelayed(checker, VERIFICACAO_MS)
@@ -270,12 +300,7 @@ class GpsService : Service(), LocationListener {
             return "Aguardando sinal · $sats"
         }
         val acc = GpsState.accuracy
-        val label = when {
-            acc <= STATUS_OTIMO_M && GpsState.used >= STATUS_OTIMO_SAT -> "GPS ótimo"
-            acc <= STATUS_BOM_M -> "GPS bom"
-            acc <= STATUS_REGULAR_M -> "GPS regular"
-            else -> "GPS fraco"
-        }
+        val label = qualidadeGps(acc, GpsState.used).texto
         return String.format(Locale.US, "%s · %s · ±%.0f m", label, sats, acc)
     }
 
@@ -289,6 +314,16 @@ class GpsService : Service(), LocationListener {
 
     private fun checkSignal() {
         val now = SystemClock.elapsedRealtime()
+
+        // Resumo do turno: tempo ligado e tempo com GPS bom
+        GpsState.turnoMs = now - startedAt
+        val dt = if (lastCheckAt == 0L) 0L else (now - lastCheckAt).coerceAtMost(5_000L)
+        lastCheckAt = now
+        if (lastFixAt > 0 && now - lastFixAt <= ALERTA_SEM_POSICAO_MS &&
+            GpsState.accuracy <= STATUS_REGULAR_M
+        ) {
+            GpsState.turnoBomMs += dt
+        }
 
         // Precisão ruim por tempo seguido
         val acc = GpsState.accuracy
@@ -332,6 +367,7 @@ class GpsService : Service(), LocationListener {
             showAlert(reason.first, reason.second)
             alertShowing = true
             lastAlertAt = now
+            GpsState.turnoAlertas++
         }
     }
 
@@ -361,6 +397,7 @@ class GpsService : Service(), LocationListener {
             if (powerReceiverOn) unregisterReceiver(powerReceiver)
             powerReceiverOn = false
             getSystemService(NotificationManager::class.java).cancel(ID_BATTERY)
+            getSystemService(NotificationManager::class.java).cancel(ID_LOCAL)
         } catch (e: Exception) {
         }
         try {
@@ -384,8 +421,29 @@ class GpsService : Service(), LocationListener {
 
     @Deprecated("Necessário em Androids antigos")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-    override fun onProviderEnabled(provider: String) {}
-    override fun onProviderDisabled(provider: String) {}
+    override fun onProviderEnabled(provider: String) {
+        getSystemService(NotificationManager::class.java).cancel(ID_LOCAL)
+    }
+
+    override fun onProviderDisabled(provider: String) {
+        val pi = PendingIntent.getActivity(
+            this, 2, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = "Ligue a localização para o GPS voltar a funcionar. Toque para ligar."
+        val n = Notification.Builder(this, CHANNEL_ALERT)
+            .setContentTitle("Localização do celular desligada")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try {
+            getSystemService(NotificationManager::class.java).notify(ID_LOCAL, n)
+        } catch (e: Exception) {
+        }
+    }
 
     companion object {
         private const val CHANNEL = "gps_delivery"
@@ -393,5 +451,6 @@ class GpsService : Service(), LocationListener {
         private const val ID_STATUS = 1
         private const val ID_ALERT = 2
         private const val ID_BATTERY = 3
+        private const val ID_LOCAL = 4
     }
 }
