@@ -37,9 +37,10 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 **Preço:** app pago, com pagamento único (definir o valor no Play Console; exige o perfil de pagamentos da conta)
 
 **Contato do desenvolvedor (ficha da loja)**
-- E-mail: blavckbloc@outlook.com
+- Nome do desenvolvedor: blvckbloc
+- E-mail: blvckbloc@outlook.com
 - Telefone/WhatsApp: +55 19 99517-1628
-- Site: https://www.instagram.com/blavckbloc_soft
+- Site: https://www.instagram.com/blvckbloc
 - Política de privacidade: https://github.com/Mizaelyanse/GPSDelivery/blob/main/PRIVACIDADE.md
 **Classificação indicativa:** Livre (responder o questionário sem conteúdo sensível)
 
@@ -63,6 +64,7 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 ## Antes de enviar
 1. ~~Contato nos termos e na política~~ (feito).
 2. ~~Política de privacidade em link público~~ (feito: link acima).
+4. Conta de **empresa** no Play Console (Blvck Bloc Inova Simples, CNPJ 70.653.829/0001-79): precisa do número **D-U-N-S** (gratuito, Dun & Bradstreet). Conta de empresa não precisa do teste fechado de 12 pessoas por 14 dias.
 3. Criar os 4 secrets da chave no GitHub e rodar "Versão da loja (AAB)".
 6. Gravar o vídeo da declaração de localização (ver acima).
 7. Criar a conta no Play Console (US$ 25) e o perfil de pagamentos (necessário para app pago).

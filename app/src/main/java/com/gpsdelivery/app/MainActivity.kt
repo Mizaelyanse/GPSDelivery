@@ -883,10 +883,11 @@ Você pode desligar o app a qualquer momento pelo botão OFF, retirar a permiss�
 O app não aumenta a potência do sinal de GPS e não garante mais corridas, entregas ou ganhos em aplicativos de terceiros. O resultado depende do aparelho, do local e desses aplicativos.
 
 8. Responsável e contato
-Blavckbloc Soft
-E-mail: blavckbloc@outlook.com
+blvckbloc
+Blvck Bloc Inova Simples - CNPJ 70.653.829/0001-79
+E-mail: blvckbloc@outlook.com
 WhatsApp: (19) 99517-1628
-Instagram: @blavckbloc_soft
+Instagram: @blvckbloc
 
 Ao tocar em ACEITAR, você autoriza a coleta e o uso da sua localização para as finalidades acima, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).
         """.trimIndent()
