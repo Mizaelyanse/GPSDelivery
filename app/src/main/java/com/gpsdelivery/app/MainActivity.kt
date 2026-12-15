@@ -119,8 +119,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("gpsdelivery", Context.MODE_PRIVATE)
 
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        // Barras na cor da abertura; voltam a preto quando ela some
+        setBarsColor(ORANGE)
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
 
         // Abertura: logo por 2 segundos, por cima de tudo
         val splash = FrameLayout(this)
-        splash.setBackgroundColor(Color.BLACK)
+        splash.setBackgroundColor(ORANGE)
         splash.isClickable = true
         val splashLogo = ImageView(this)
         splashLogo.setImageResource(R.drawable.logo_inicio)
@@ -219,9 +219,15 @@ class MainActivity : Activity() {
         handler.postDelayed({
             splash.animate().alpha(0f).setDuration(300).withEndAction {
                 splash.visibility = View.GONE
+                setBarsColor(Color.BLACK)
                 if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
             }.start()
         }, 2000)
+    }
+
+    private fun setBarsColor(color: Int) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
     }
 
     override fun onResume() {
@@ -396,6 +402,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private val ORANGE = Color.rgb(0xFC, 0x5C, 0x01)
         private val GREEN = Color.rgb(0, 160, 50)
         private val RED = Color.rgb(210, 20, 20)
         private const val KEY_TERMS = "terms_ok"
