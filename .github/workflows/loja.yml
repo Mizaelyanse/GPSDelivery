@@ -23,12 +23,23 @@ jobs:
       - name: Conferir a chave
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::Falta o secret KEYSTORE_BASE64 (chave de envio da Play Store)."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/envio.jks"
+          # Ignora espaços e quebras de linha que vêm junto ao colar
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' > "$RUNNER_TEMP/chave.b64"
+          if ! base64 -d "$RUNNER_TEMP/chave.b64" > "$RUNNER_TEMP/envio.jks" 2>/dev/null; then
+            echo "::error::O secret KEYSTORE_BASE64 não está certo: cole de novo só a linha comprida do arquivo, inteira."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/envio.jks" -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::A chave abriu, mas a senha não confere: cole de novo o KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          echo "Chave conferida."
 
       - name: Gerar AAB assinado
         env:
