@@ -67,4 +67,7 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 6. Gravar o vídeo da declaração de localização (ver acima).
 7. Criar a conta no Play Console (US$ 25) e o perfil de pagamentos (necessário para app pago).
 4. Conta pessoal nova: teste fechado com pelo menos 12 testadores por 14 dias antes da produção.
-5. Imagens: ícone 512×512 (já existe), imagem de destaque 1024×500 e pelo menos 2 prints do celular (os prints do ramo `prints` servem de base).
+5. Imagens (pasta `loja/`):
+   - Ícone 512×512: `app/src/main/res/drawable-nodpi/icone_play_store_512_laranja.png`
+   - Destaque 1024×500: `loja/destaque_1024x500.png`
+   - Prints do celular: `loja/print_1.png`, `print_2.png`, `print_3.png` (feitos no celular virtual; o ideal é refazer com prints do seu celular, que mostram o modelo e os satélites reais — mande os prints que eu remonto com `scripts/imagens_loja.py`).
