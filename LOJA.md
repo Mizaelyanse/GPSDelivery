@@ -62,14 +62,14 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 - Serviço em primeiro plano de localização e manter o celular acordado (WakeLock).
 
 ## Antes de enviar
-1. ~~Contato nos termos e na política~~ (feito).
+1. ~~Contato e dados da empresa nos termos e na política~~ (feito).
 2. ~~Política de privacidade em link público~~ (feito: link acima).
-4. Conta de **empresa** no Play Console (Blvck Bloc Inova Simples, CNPJ 70.653.829/0001-79): precisa do número **D-U-N-S** (gratuito, Dun & Bradstreet). Conta de empresa não precisa do teste fechado de 12 pessoas por 14 dias.
-3. Criar os 4 secrets da chave no GitHub e rodar "Versão da loja (AAB)".
-6. Gravar o vídeo da declaração de localização (ver acima).
-7. Criar a conta no Play Console (US$ 25) e o perfil de pagamentos (necessário para app pago).
-4. Conta pessoal nova: teste fechado com pelo menos 12 testadores por 14 dias antes da produção.
-5. Imagens (pasta `loja/`):
+3. ~~Imagens da loja~~ (feito, pasta `loja/`):
    - Ícone 512×512: `app/src/main/res/drawable-nodpi/icone_play_store_512_laranja.png`
    - Destaque 1024×500: `loja/destaque_1024x500.png`
    - Prints do celular: `loja/print_1.png`, `print_2.png`, `print_3.png` (feitos no celular virtual; o ideal é refazer com prints do seu celular, que mostram o modelo e os satélites reais — mande os prints que eu remonto com `scripts/imagens_loja.py`).
+4. Criar os 4 secrets da chave no GitHub e rodar "Versão da loja (AAB)".
+5. Pedir o número **D-U-N-S** da empresa (gratuito, Dun & Bradstreet; leva alguns dias).
+6. Criar a conta de **empresa** no Play Console (US$ 25) com a Blvck Bloc Inova Simples (CNPJ 70.653.829/0001-79) e o perfil de pagamentos (necessário para app pago). Conta de empresa não precisa do teste fechado de 12 pessoas por 14 dias.
+7. Gravar o vídeo da declaração de localização (ver acima).
+8. Preencher a ficha da loja com estes textos, definir o preço, enviar o AAB e mandar para análise.
