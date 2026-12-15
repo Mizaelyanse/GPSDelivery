@@ -62,7 +62,12 @@ adb shell cmd location set-location-enabled true 2>/dev/null
 gps
 
 adb shell am start -n $PKG/.MainActivity
-sleep 2.2
+# Espera a abertura da Blvck Bloc aparecer (o emulador é lento)
+for k in $(seq 1 10); do
+  dump
+  python3 "$DIR/ui.py" /tmp/ui.xml "desc=Blvck Bloc" > /dev/null && break
+  sleep 0.5
+done
 print abertura_blvck_bloc anima
 sleep 3
 print abertura_laranja anima

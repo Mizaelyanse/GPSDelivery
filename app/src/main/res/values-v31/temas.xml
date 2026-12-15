@@ -6,5 +6,7 @@
         <item name="android:windowBackground">@android:color/black</item>
         <!-- Abertura do Android 12+ em preto, emendando com a abertura da Blvck Bloc -->
         <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <!-- Sem ícone: a abertura do sistema fica só preta, emendando com a logo da Blvck Bloc -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>
