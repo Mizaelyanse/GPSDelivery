@@ -26,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -87,6 +88,8 @@ class MainActivity : Activity() {
     private lateinit var box: GradientDrawable
     private lateinit var banner: TextView
     private lateinit var panel: TextView
+    private lateinit var slotCorrida: SlotApp
+    private lateinit var slotNavegacao: SlotApp
 
     private val deviceName: String = run {
         val m = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
@@ -147,7 +150,40 @@ class MainActivity : Activity() {
         btn.gravity = Gravity.CENTER
         btn.background = box
         btn.setOnClickListener { onToggle() }
-        root.addView(btn, FrameLayout.LayoutParams(dp(170), dp(60), Gravity.CENTER))
+        // Coluna central: botão e, abaixo dele, os 2 atalhos de apps
+        val center = LinearLayout(this)
+        center.orientation = LinearLayout.VERTICAL
+        center.gravity = Gravity.CENTER_HORIZONTAL
+        center.addView(btn, LinearLayout.LayoutParams(dp(170), dp(60)))
+
+        slotCorrida = SlotApp(
+            this, "App de corrida", ORANGE,
+            { AppsEscolhidos.corrida }, { AppsEscolhidos.corrida = it }
+        )
+        slotNavegacao = SlotApp(
+            this, "App de navegação", ORANGE,
+            { AppsEscolhidos.navegacao }, { AppsEscolhidos.navegacao = it }
+        )
+        val apps = LinearLayout(this)
+        apps.orientation = LinearLayout.HORIZONTAL
+        val left = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        left.setMargins(0, 0, dp(4), 0)
+        val right = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        right.setMargins(dp(4), 0, 0, 0)
+        apps.addView(slotCorrida, left)
+        apps.addView(slotNavegacao, right)
+        val appsParams = LinearLayout.LayoutParams(dp(230), ViewGroup.LayoutParams.WRAP_CONTENT)
+        appsParams.setMargins(0, dp(16), 0, 0)
+        center.addView(apps, appsParams)
+
+        root.addView(
+            center,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        )
 
         // Painel de dados, canto superior direito
         val panelBg = GradientDrawable()
@@ -242,6 +278,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Permissões dos apps escolhidos podem ter mudado nas configurações
+        slotCorrida.atualizar()
+        slotNavegacao.atualizar()
         handler.post(ticker)
     }
 
@@ -326,6 +365,10 @@ class MainActivity : Activity() {
             stopService(Intent(this, GpsService::class.java))
             GpsState.reset()
             syncButton()
+            // Ao desligar, os apps escolhidos são desconectados
+            AppsEscolhidos.limpar()
+            slotCorrida.atualizar()
+            slotNavegacao.atualizar()
             return
         }
         if (!prefs.getBoolean(KEY_TERMS, false)) {
@@ -423,7 +466,7 @@ class MainActivity : Activity() {
 O GPS Delivery mantém o GPS do seu aparelho ativo e atualizado enquanto estiver ligado, para ajudar a manter o sinal estável.
 
 2. Dados utilizados
-Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado.
+Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado. Para você escolher os atalhos de apps, o GPS Delivery lê a lista de apps instalados e se eles têm permissão de localização; isso fica só na memória do aparelho e é apagado ao desligar.
 
 3. Finalidade
 Somente manter o GPS estável e mostrar essas informações na tela do app.
