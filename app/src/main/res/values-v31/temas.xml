@@ -3,8 +3,8 @@
     <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/laranja_marca</item>
         <item name="android:colorAccent">@color/laranja_marca</item>
-        <item name="android:windowBackground">@color/laranja_marca</item>
-        <!-- Abertura do Android 12+ em laranja, sem fundo preto -->
-        <item name="android:windowSplashScreenBackground">@color/laranja_marca</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <!-- Abertura do Android 12+ em preto, emendando com a abertura da Blvck Bloc -->
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
     </style>
 </resources>

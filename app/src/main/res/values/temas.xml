@@ -6,7 +6,7 @@
     <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/laranja_marca</item>
         <item name="android:colorAccent">@color/laranja_marca</item>
-        <!-- Fundo laranja enquanto o app abre, emendando com a abertura -->
-        <item name="android:windowBackground">@color/laranja_marca</item>
+        <!-- Fundo preto enquanto o app abre, emendando com a abertura da Blvck Bloc -->
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 </resources>

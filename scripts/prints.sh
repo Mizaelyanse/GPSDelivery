@@ -62,9 +62,11 @@ adb shell cmd location set-location-enabled true 2>/dev/null
 gps
 
 adb shell am start -n $PKG/.MainActivity
-sleep 0.8
-print abertura anima
+sleep 1.2
+print abertura_blvck_bloc anima
 sleep 3
+print abertura_laranja anima
+sleep 4
 print termos
 tap "texto=ACEITAR"
 sleep 1
@@ -76,7 +78,7 @@ adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity
-sleep 3
+sleep 8
 print tela_desligada
 
 BTN=$(tap "texto=ON")

@@ -393,6 +393,11 @@ class MainActivity : Activity() {
         gate = FrameLayout(this)
         gate.setBackgroundColor(Color.WHITE)
         gate.isClickable = true
+        val gateBox = LinearLayout(this)
+        gateBox.orientation = LinearLayout.VERTICAL
+        gateBox.gravity = Gravity.CENTER_HORIZONTAL
+
+        // Cartão azul, no estilo dos avisos clássicos de rede social
         banner = TextView(this)
         banner.text = "O app só funciona com a localização precisa ativada.\n\n" +
             "Toque aqui para ativar."
@@ -400,20 +405,39 @@ class MainActivity : Activity() {
         banner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         banner.setTypeface(Typeface.DEFAULT_BOLD)
         banner.gravity = Gravity.CENTER
-        banner.setPadding(dp(20), dp(20), dp(20), dp(20))
+        banner.setPadding(dp(22), dp(22), dp(22), dp(22))
         banner.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(10).toFloat()
-            setColor(RED)
+            cornerRadius = dp(12).toFloat()
+            setColor(BLUE)
+            setStroke(dp(2), BLUE_BORDER)
         }
+        banner.elevation = dp(6).toFloat()
         banner.setOnClickListener { onGateTap() }
-        val bannerParams = FrameLayout.LayoutParams(
+        gateBox.addView(
+            banner,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val gateLogo = ImageView(this)
+        gateLogo.setImageResource(R.drawable.logo_inicio)
+        gateLogo.scaleType = ImageView.ScaleType.CENTER_CROP
+        gateLogo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        gateLogo.clipToOutline = true
+        gateLogo.contentDescription = "GPS Delivery"
+        val gateLogoParams = LinearLayout.LayoutParams(dp(88), dp(88))
+        gateLogoParams.setMargins(0, dp(28), 0, 0)
+        gateBox.addView(gateLogo, gateLogoParams)
+
+        val gateParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.CENTER
         )
-        bannerParams.setMargins(dp(24), 0, dp(24), 0)
-        gate.addView(banner, bannerParams)
+        gateParams.setMargins(dp(24), 0, dp(24), 0)
+        gate.addView(gateBox, gateParams)
         root.addView(
             gate,
             FrameLayout.LayoutParams(
@@ -422,7 +446,7 @@ class MainActivity : Activity() {
             )
         )
 
-        // Abertura: logo por 1,5 segundo, por cima de tudo
+        // Abertura 2: logo laranja por 3 s (fica embaixo da abertura 1)
         val splash = FrameLayout(this)
         splash.setBackgroundColor(ORANGE)
         splash.isClickable = true
@@ -435,6 +459,36 @@ class MainActivity : Activity() {
         )
         root.addView(
             splash,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        // Abertura 1: fundo preto, logo e "criado pela Blvck Bloc" por 3 s
+        val intro = LinearLayout(this)
+        intro.orientation = LinearLayout.VERTICAL
+        intro.gravity = Gravity.CENTER
+        intro.setBackgroundColor(Color.BLACK)
+        intro.isClickable = true
+        val introLogo = ImageView(this)
+        introLogo.setImageResource(R.drawable.logo_inicio)
+        introLogo.scaleType = ImageView.ScaleType.CENTER_CROP
+        introLogo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        introLogo.clipToOutline = true
+        intro.addView(introLogo, LinearLayout.LayoutParams(dp(140), dp(140)))
+        val credit = TextView(this)
+        credit.text = "criado pela Blvck Bloc"
+        credit.setTextColor(Color.WHITE)
+        credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        credit.letterSpacing = 0.06f
+        val creditParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        creditParams.setMargins(0, dp(22), 0, 0)
+        intro.addView(credit, creditParams)
+        root.addView(
+            intro,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -454,12 +508,17 @@ class MainActivity : Activity() {
         setLightBars(false)
 
         handler.postDelayed({
+            intro.animate().alpha(0f).setDuration(400).withEndAction {
+                intro.visibility = View.GONE
+            }.start()
+        }, INTRO_MS)
+        handler.postDelayed({
             splash.animate().alpha(0f).setDuration(300).withEndAction {
                 splash.visibility = View.GONE
                 setLightBars(true)
                 if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
             }.start()
-        }, 1500)
+        }, INTRO_MS + SPLASH_MS)
     }
 
     /** Espaço ocupado pelas barras do sistema: esquerda, topo, direita, base. */
@@ -623,33 +682,14 @@ class MainActivity : Activity() {
                         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                 )
             }
-        } else if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-            texto = "Bateria com restrição: o Android pode fechar o app no meio do turno. " +
-                "Toque para corrigir."
-            acao = { openBatterySettings() }
+        } else if (pm.isPowerSaveMode) {
+            texto = "Economia de bateria ligada: pode atrasar ou piorar a localização. " +
+                "Toque para desativar."
+            acao = { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }
         }
         aviso.text = texto
         aviso.visibility = if (texto == null) View.GONE else View.VISIBLE
         avisoAcao = acao
-    }
-
-    private fun openBatterySettings() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            Toast.makeText(
-                this, "Toque em Bateria e escolha \"Sem restrição\"", Toast.LENGTH_LONG
-            ).show()
-            startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:$packageName")
-                )
-            )
-        } else {
-            Toast.makeText(
-                this, "Procure GPS Delivery e escolha \"Não otimizar\"", Toast.LENGTH_LONG
-            ).show()
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
     }
 
     /** Resumo do turno, mostrado ao desligar. Não é salvo. */
@@ -856,6 +896,11 @@ class MainActivity : Activity() {
         private val ORANGE = Color.rgb(0xFC, 0x5C, 0x01)
         private val GREEN = Color.rgb(0, 160, 50)
         private val RED = Color.rgb(210, 20, 20)
+        private val BLUE = Color.rgb(59, 89, 152)
+        private val BLUE_BORDER = Color.rgb(41, 65, 117)
+        /** Abertura preta (Blvck Bloc) e abertura laranja (GPS Delivery). */
+        private const val INTRO_MS = 3_000L
+        private const val SPLASH_MS = 3_000L
         private const val TICK_MS = 100L
         private const val KEY_TERMS = "terms_ok"
         private const val KEY_ASKED_FINE = "asked_fine"
