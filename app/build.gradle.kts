@@ -19,6 +19,14 @@ android {
     // Chave de envio da Play Store: vem dos secrets do GitHub, nunca do repositório
     val keystorePath: String? = System.getenv("KEYSTORE_PATH")
     signingConfigs {
+        // Chave de TESTE fixa (pública, só para as versões de teste): cada APK novo
+        // atualiza por cima do anterior, sem desinstalar. A loja usa outra chave.
+        getByName("debug") {
+            storeFile = file("teste.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (keystorePath != null) {
             create("loja") {
                 storeFile = file(keystorePath)
