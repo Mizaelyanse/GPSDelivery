@@ -27,6 +27,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -173,7 +175,7 @@ class MainActivity : Activity() {
         prefs = getSharedPreferences("gpsdelivery", Context.MODE_PRIVATE)
 
         // Barras na cor da abertura; ficam brancas quando ela some
-        setBarsColor(ORANGE)
+        enableEdgeToEdge()
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.WHITE)
@@ -354,29 +356,76 @@ class MainActivity : Activity() {
             )
         )
 
+        // A tela vai até as bordas; o conteúdo fica longe das barras do sistema
+        val pad = dp(12)
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val (l, t, r, b) = barInsets(insets)
+            content.setPadding(pad + l, pad + t, pad + r, dp(6) + b)
+            gate.setPadding(l, t, r, b)
+            insets
+        }
+
         setContentView(root)
+        setLightBars(false)
 
         handler.postDelayed({
             splash.animate().alpha(0f).setDuration(300).withEndAction {
                 splash.visibility = View.GONE
-                setBarsColor(Color.WHITE)
+                setLightBars(true)
                 if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
             }.start()
         }, 1500)
     }
 
+    /** Espaço ocupado pelas barras do sistema: esquerda, topo, direita, base. */
+    private fun barInsets(insets: WindowInsets): List<Int> {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val i = insets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            return listOf(i.left, i.top, i.right, i.bottom)
+        }
+        @Suppress("DEPRECATION")
+        return listOf(
+            insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+            insets.systemWindowInsetRight, insets.systemWindowInsetBottom
+        )
+    }
+
+    /** Desenha atrás das barras do sistema (obrigatório no Android 15+). */
     @Suppress("DEPRECATION")
-    private fun setBarsColor(color: Int) {
-        window.statusBarColor = color
-        window.navigationBarColor = color
-        // Em fundo branco, ícones das barras escuros para continuarem visíveis
-        val dv = window.decorView
-        val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        dv.systemUiVisibility = if (color == Color.WHITE) {
-            dv.systemUiVisibility or light
+    private fun enableEdgeToEdge() {
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
         } else {
-            dv.systemUiVisibility and light.inv()
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+    }
+
+    /** Ícones das barras escuros (fundo branco) ou claros (abertura laranja). */
+    @Suppress("DEPRECATION")
+    private fun setLightBars(light: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
+        } else {
+            val dv = window.decorView
+            val flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            dv.systemUiVisibility = if (light) {
+                dv.systemUiVisibility or flags
+            } else {
+                dv.systemUiVisibility and flags.inv()
+            }
         }
     }
 
