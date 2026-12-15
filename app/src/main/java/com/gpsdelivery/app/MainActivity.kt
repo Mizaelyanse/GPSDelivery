@@ -153,13 +153,13 @@ class MainActivity : Activity() {
         val panelBg = GradientDrawable()
         panelBg.setShape(GradientDrawable.RECTANGLE)
         panelBg.setCornerRadius(dp(6).toFloat())
-        panelBg.setColor(Color.BLACK)
-        panelBg.setStroke(dp(1), Color.WHITE)
+        panelBg.setColor(Color.WHITE)
+        panelBg.setStroke(dp(2), ORANGE)
 
         panel = TextView(this)
         panel.setTypeface(Typeface.MONOSPACE)
         panel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        panel.setTextColor(GREEN)
+        panel.setTextColor(ORANGE)
         panel.setPadding(dp(10), dp(8), dp(10), dp(8))
         panel.background = panelBg
         val panelParams = FrameLayout.LayoutParams(
