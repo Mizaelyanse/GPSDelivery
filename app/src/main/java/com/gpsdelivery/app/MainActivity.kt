@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,6 +25,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -83,11 +85,24 @@ class MainActivity : Activity() {
     private lateinit var feed: FeedView
     private lateinit var btn: TextView
     private lateinit var box: GradientDrawable
+    private lateinit var banner: TextView
+    private lateinit var panel: TextView
+
+    private val deviceName: String = run {
+        val m = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) {
+            Build.MODEL
+        } else {
+            "$m ${Build.MODEL}"
+        }
+    }
 
     private val ticker = object : Runnable {
         override fun run() {
             if (GpsState.running) feed.push(makeLine())
             syncButton()
+            syncPanel()
+            refreshBanner()
             handler.postDelayed(this, feed.intervalMs)
         }
     }
@@ -134,9 +149,79 @@ class MainActivity : Activity() {
         btn.setOnClickListener { onToggle() }
         root.addView(btn, FrameLayout.LayoutParams(dp(170), dp(60), Gravity.CENTER))
 
+        // Painel de dados, canto superior direito
+        val panelBg = GradientDrawable()
+        panelBg.setShape(GradientDrawable.RECTANGLE)
+        panelBg.setCornerRadius(dp(6).toFloat())
+        panelBg.setColor(Color.argb(160, 0, 0, 0))
+        panelBg.setStroke(dp(1), Color.argb(90, 255, 255, 255))
+
+        panel = TextView(this)
+        panel.setTypeface(Typeface.MONOSPACE)
+        panel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        panel.setTextColor(Color.WHITE)
+        panel.setPadding(dp(10), dp(8), dp(10), dp(8))
+        panel.background = panelBg
+        val panelParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.END
+        )
+        panelParams.setMargins(0, dp(12), dp(12), 0)
+        root.addView(panel, panelParams)
+        syncPanel()
+
+        // Aviso vermelho da permissão "o tempo todo"
+        val bannerBg = GradientDrawable()
+        bannerBg.setShape(GradientDrawable.RECTANGLE)
+        bannerBg.setCornerRadius(dp(6).toFloat())
+        bannerBg.setColor(RED)
+
+        banner = TextView(this)
+        banner.text = "ATENÇÃO: o app só funciona com a localização em " +
+            "\"Permitir o tempo todo\".\nToque aqui para ativar."
+        banner.setTextColor(Color.WHITE)
+        banner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        banner.setTypeface(Typeface.DEFAULT_BOLD)
+        banner.gravity = Gravity.CENTER
+        banner.setPadding(dp(16), dp(12), dp(16), dp(12))
+        banner.background = bannerBg
+        banner.setOnClickListener { openAppSettings() }
+        val bannerParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        )
+        bannerParams.setMargins(dp(16), 0, dp(16), dp(32))
+        root.addView(banner, bannerParams)
+
+        // Abertura: logo por 2 segundos, por cima de tudo
+        val splash = FrameLayout(this)
+        splash.setBackgroundColor(Color.BLACK)
+        splash.isClickable = true
+        val splashLogo = ImageView(this)
+        splashLogo.setImageResource(R.drawable.logo_inicio)
+        splashLogo.scaleType = ImageView.ScaleType.FIT_CENTER
+        splash.addView(
+            splashLogo,
+            FrameLayout.LayoutParams(dp(240), dp(240), Gravity.CENTER)
+        )
+        root.addView(
+            splash,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
         setContentView(root)
 
-        if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
+        handler.postDelayed({
+            splash.animate().alpha(0f).setDuration(300).withEndAction {
+                splash.visibility = View.GONE
+                if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
+            }.start()
+        }, 2000)
     }
 
     override fun onResume() {
@@ -147,6 +232,42 @@ class MainActivity : Activity() {
     override fun onPause() {
         handler.removeCallbacks(ticker)
         super.onPause()
+    }
+
+    private fun syncPanel() {
+        val on = GpsState.running
+        val acc = GpsState.accuracy
+        val visible = if (on) GpsState.total.toString() else "--"
+        val used = if (on) GpsState.used.toString() else "--"
+        val precision = if (on && acc >= 0) {
+            String.format(Locale.US, "±%.0f m", acc)
+        } else {
+            "--"
+        }
+        panel.text = deviceName +
+            "\nVisíveis: $visible" +
+            "\nEm uso:   $used" +
+            "\nPrecisão: $precision"
+    }
+
+    private fun refreshBanner() {
+        val ok = hasBackground()
+        banner.visibility = if (ok) View.GONE else View.VISIBLE
+        btn.alpha = if (ok) 1f else 0.5f
+    }
+
+    private fun openAppSettings() {
+        Toast.makeText(
+            this,
+            "Toque em Permissões > Localização > Permitir o tempo todo",
+            Toast.LENGTH_LONG
+        ).show()
+        startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")
+            )
+        )
     }
 
     private fun showTerms() {
@@ -204,7 +325,7 @@ class MainActivity : Activity() {
             requestPermissions(perms.toTypedArray(), 1)
             return
         }
-        if (!hasBackground() && !prefs.getBoolean(KEY_ASKED_BG, false)) {
+        if (!hasBackground()) {
             askBackground()
             return
         }
@@ -212,7 +333,12 @@ class MainActivity : Activity() {
     }
 
     private fun askBackground() {
+        val first = !prefs.getBoolean(KEY_ASKED_BG, false)
         prefs.edit().putBoolean(KEY_ASKED_BG, true).apply()
+        if (!first) {
+            openAppSettings()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             AlertDialog.Builder(this)
                 .setTitle("Permitir o tempo todo")
@@ -226,7 +352,7 @@ class MainActivity : Activity() {
                         arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2
                     )
                 }
-                .setNegativeButton("AGORA NÃO") { _, _ -> startGps() }
+                .setNegativeButton("CANCELAR", null)
                 .show()
         } else {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2)
@@ -249,6 +375,7 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refreshBanner()
         if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             Toast.makeText(this, "Permita a localização precisa", Toast.LENGTH_LONG).show()
             return
@@ -256,14 +383,15 @@ class MainActivity : Activity() {
         if (requestCode == 1) {
             onToggle()
         } else if (requestCode == 2) {
-            if (!hasBackground()) {
+            if (hasBackground()) {
+                startGps()
+            } else {
                 Toast.makeText(
                     this,
-                    "Sem \"o tempo todo\", o Android pode limitar o GPS em segundo plano",
+                    "Ative \"Permitir o tempo todo\" para o app funcionar",
                     Toast.LENGTH_LONG
                 ).show()
             }
-            startGps()
         }
     }
 
@@ -278,7 +406,7 @@ class MainActivity : Activity() {
 O GPS Delivery mantém o GPS do seu aparelho ativo e atualizado enquanto estiver ligado, para ajudar a manter o sinal estável.
 
 2. Dados utilizados
-Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites.
+Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado.
 
 3. Finalidade
 Somente manter o GPS estável e mostrar essas informações na tela do app.
@@ -296,7 +424,7 @@ Você pode desligar o app a qualquer momento pelo botão DESLIGAR, retirar a per
 O app não aumenta a potência do sinal de GPS e não garante mais corridas, entregas ou ganhos em aplicativos de terceiros. O resultado depende do aparelho, do local e desses aplicativos.
 
 8. Responsável e contato
-[Grupo Black Bloc software] - [Blackblock@outlook.com]
+[SEU NOME] - [SEU E-MAIL]
 
 Ao tocar em ACEITAR, você autoriza a coleta e o uso da sua localização para as finalidades acima, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).
         """.trimIndent()
