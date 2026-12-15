@@ -42,9 +42,12 @@ class AppInstalado(val pacote: String, val nome: String)
 class SlotApp(
     private val activity: Activity,
     private val titulo: String,
+    private val pergunta: String,
+    private val exemplos: String,
     private val laranja: Int,
     private val ler: () -> String?,
-    private val gravar: (String?) -> Unit
+    private val gravar: (String?) -> Unit,
+    private val mudou: () -> Unit
 ) : LinearLayout(activity) {
 
     private val icone = ImageView(activity)
@@ -54,36 +57,39 @@ class SlotApp(
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
-        setPadding(dp(4), dp(6), dp(4), dp(6))
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), dp(6), dp(8), dp(6))
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(6).toFloat()
+            cornerRadius = dp(8).toFloat()
             setColor(Color.WHITE)
             setStroke(dp(2), laranja)
         }
 
-        addView(icone, LayoutParams(dp(36), dp(36)))
+        addView(icone, LayoutParams(dp(28), dp(28)))
 
+        val textos = LinearLayout(activity)
+        textos.orientation = VERTICAL
+        textos.setPadding(dp(6), 0, 0, 0)
         nome.setTextColor(Color.BLACK)
-        nome.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        nome.gravity = Gravity.CENTER
+        nome.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         nome.maxLines = 1
         nome.ellipsize = TextUtils.TruncateAt.END
-        addView(nome, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-
+        textos.addView(nome)
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
         status.setTypeface(Typeface.DEFAULT_BOLD)
-        status.gravity = Gravity.CENTER
-        addView(status, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        status.setTextColor(Color.rgb(210, 20, 20))
+        status.maxLines = 1
+        textos.addView(status)
+        addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
         setOnClickListener { abrirOuEscolher() }
         setOnLongClickListener { escolher(); true }
         atualizar()
     }
 
-    /** Redesenha o slot com o app escolhido e a permissão atual dele. */
+    /** Redesenha o slot com o app escolhido. */
     fun atualizar() {
         val pm = activity.packageManager
         val pacote = ler()
@@ -95,31 +101,20 @@ class SlotApp(
             icone.setImageResource(android.R.drawable.ic_input_add)
             icone.setColorFilter(laranja)
             nome.text = titulo
-            status.text = "toque p/ escolher"
-            status.setTextColor(Color.GRAY)
+            status.visibility = GONE
             return
         }
         icone.clearColorFilter()
         icone.setImageDrawable(pm.getApplicationIcon(info))
         nome.text = pm.getApplicationLabel(info)
-        // Dado real do Android: o app escolhido tem localização precisa?
+        // Só avisa quando o app escolhido NÃO tem localização precisa (dado real do Android)
         val fine = pm.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, pacote) ==
             PackageManager.PERMISSION_GRANTED
-        val coarse = pm.checkPermission(Manifest.permission.ACCESS_COARSE_LOCATION, pacote) ==
-            PackageManager.PERMISSION_GRANTED
-        when {
-            fine -> {
-                status.text = "✓ loc. precisa"
-                status.setTextColor(Color.rgb(0, 160, 50))
-            }
-            coarse -> {
-                status.text = "✗ loc. aproximada"
-                status.setTextColor(Color.rgb(210, 20, 20))
-            }
-            else -> {
-                status.text = "✗ sem localização"
-                status.setTextColor(Color.rgb(210, 20, 20))
-            }
+        if (fine) {
+            status.visibility = GONE
+        } else {
+            status.text = "✗ sem localização precisa"
+            status.visibility = VISIBLE
         }
     }
 
@@ -139,7 +134,8 @@ class SlotApp(
         activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private fun escolher() {
+    /** Abre a lista de apps; depois de escolher, chama depois(). */
+    fun escolher(depois: (() -> Unit)? = null) {
         val apps = listarApps(activity)
         val adapter = object : ArrayAdapter<AppInstalado>(activity, 0, apps) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -164,17 +160,25 @@ class SlotApp(
                 return linha
             }
         }
+        val cabecalho = TextView(activity)
+        cabecalho.text = "$pergunta\n$exemplos"
+        cabecalho.setTextColor(Color.BLACK)
+        cabecalho.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        cabecalho.setPadding(dp(20), dp(18), dp(20), dp(8))
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("Escolha: $titulo")
+            .setCustomTitle(cabecalho)
             .setAdapter(adapter) { _, which ->
                 gravar(apps[which].pacote)
                 atualizar()
+                mudou()
+                depois?.invoke()
             }
             .setNegativeButton("CANCELAR", null)
         if (ler() != null) {
             dialog.setNeutralButton("REMOVER") { _, _ ->
                 gravar(null)
                 atualizar()
+                mudou()
             }
         }
         if (apps.isEmpty()) {

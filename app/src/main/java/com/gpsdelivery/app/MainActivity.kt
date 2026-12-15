@@ -290,43 +290,45 @@ class MainActivity : Activity() {
 
         // ===== Embaixo: botão e os 2 atalhos de apps =====
         box = GradientDrawable()
-        box.setShape(GradientDrawable.RECTANGLE)
-        box.setCornerRadius(dp(6).toFloat())
+        box.setShape(GradientDrawable.OVAL)
         box.setColor(GREEN)
 
         btn = TextView(this)
-        btn.text = "LIGAR"
+        btn.text = "ON"
         btn.setTextColor(Color.WHITE)
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
         btn.setTypeface(Typeface.DEFAULT_BOLD)
         btn.gravity = Gravity.CENTER
         btn.background = box
         btn.setOnClickListener { onToggle() }
-        val btnParams = LinearLayout.LayoutParams(dp(170), dp(60))
+        val btnParams = LinearLayout.LayoutParams(dp(92), dp(92))
         btnParams.gravity = Gravity.CENTER_HORIZONTAL
         btnParams.setMargins(0, dp(16), 0, 0)
         content.addView(btn, btnParams)
 
         slotCorrida = SlotApp(
-            this, "App de corrida", ORANGE,
-            { AppsEscolhidos.corrida }, { AppsEscolhidos.corrida = it }
+            this, "App de trabalho",
+            "Selecione seu app de trabalho", "Ex.: iFood, 99Food, Keeta, Uber",
+            ORANGE, { AppsEscolhidos.corrida }, { AppsEscolhidos.corrida = it },
+            { refreshBanner() }
         )
         slotNavegacao = SlotApp(
-            this, "App de navegação", ORANGE,
-            { AppsEscolhidos.navegacao }, { AppsEscolhidos.navegacao = it }
+            this, "App de navegação",
+            "Escolha seu app de navegação padrão", "Ex.: Google Maps, Waze",
+            ORANGE, { AppsEscolhidos.navegacao }, { AppsEscolhidos.navegacao = it },
+            { refreshBanner() }
         )
         val apps = LinearLayout(this)
         apps.orientation = LinearLayout.HORIZONTAL
         val left = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        left.setMargins(0, 0, dp(5), 0)
+        left.setMargins(0, 0, dp(4), 0)
         val right = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        right.setMargins(dp(5), 0, 0, 0)
+        right.setMargins(dp(4), 0, 0, 0)
         apps.addView(slotCorrida, left)
         apps.addView(slotNavegacao, right)
-        val appsParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        appsParams.setMargins(0, dp(14), 0, 0)
+        val appsParams = LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT)
+        appsParams.gravity = Gravity.CENTER_HORIZONTAL
+        appsParams.setMargins(0, dp(12), 0, 0)
         content.addView(apps, appsParams)
 
         // Abertura: logo por 3 segundos, por cima de tudo
@@ -444,7 +446,8 @@ class MainActivity : Activity() {
     private fun refreshBanner() {
         val ok = hasBackground()
         banner.visibility = if (ok) View.GONE else View.VISIBLE
-        btn.alpha = if (ok) 1f else 0.5f
+        val appsOk = AppsEscolhidos.corrida != null && AppsEscolhidos.navegacao != null
+        btn.alpha = if (GpsState.running || (ok && appsOk)) 1f else 0.5f
     }
 
     private fun openAppSettings() {
@@ -476,10 +479,10 @@ class MainActivity : Activity() {
     private fun syncButton() {
         if (GpsState.running) {
             box.setColor(RED)
-            btn.text = "DESLIGAR"
+            btn.text = "OFF"
         } else {
             box.setColor(GREEN)
-            btn.text = "LIGAR"
+            btn.text = "ON"
         }
     }
 
@@ -524,6 +527,17 @@ class MainActivity : Activity() {
         }
         if (!prefs.getBoolean(KEY_TERMS, false)) {
             showTerms()
+            return
+        }
+        // Só liga depois de escolher os 2 apps
+        if (AppsEscolhidos.corrida == null) {
+            slotCorrida.escolher {
+                if (AppsEscolhidos.navegacao == null) slotNavegacao.escolher()
+            }
+            return
+        }
+        if (AppsEscolhidos.navegacao == null) {
+            slotNavegacao.escolher()
             return
         }
         if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
@@ -630,7 +644,7 @@ Os dados são usados apenas no seu aparelho, em tempo real. As leituras dos últ
 Com a permissão "Permitir o tempo todo", o app continua lendo a localização com a tela bloqueada ou com outro app aberto, enquanto estiver ligado. Uma notificação fixa informa que ele está ativo.
 
 6. Seu controle
-Você pode desligar o app a qualquer momento pelo botão DESLIGAR, retirar a permissão nas configurações do Android ou desinstalar o aplicativo.
+Você pode desligar o app a qualquer momento pelo botão OFF, retirar a permissão nas configurações do Android ou desinstalar o aplicativo.
 
 7. Sem garantias
 O app não aumenta a potência do sinal de GPS e não garante mais corridas, entregas ou ganhos em aplicativos de terceiros. O resultado depende do aparelho, do local e desses aplicativos.
