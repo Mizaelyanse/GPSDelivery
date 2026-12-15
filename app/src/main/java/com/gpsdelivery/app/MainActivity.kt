@@ -70,7 +70,7 @@ class FeedView(context: Context) : View(context) {
                 continue
             }
             val a = (y / h).coerceIn(0f, 1f)
-            paint.color = Color.argb((40 + 180 * a).toInt(), 255, 255, 255)
+            paint.color = Color.argb((40 + 180 * a).toInt(), 0, 0, 0)
             canvas.drawText(l.text, margin, y, paint)
         }
         if (lines.isNotEmpty()) postInvalidateOnAnimation()
@@ -119,11 +119,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("gpsdelivery", Context.MODE_PRIVATE)
 
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        // Barras na cor da abertura; ficam brancas quando ela some
+        setBarsColor(ORANGE)
 
         val root = FrameLayout(this)
-        root.setBackgroundColor(Color.BLACK)
+        root.setBackgroundColor(Color.WHITE)
 
         feed = FeedView(this)
         root.addView(
@@ -153,13 +153,13 @@ class MainActivity : Activity() {
         val panelBg = GradientDrawable()
         panelBg.setShape(GradientDrawable.RECTANGLE)
         panelBg.setCornerRadius(dp(6).toFloat())
-        panelBg.setColor(Color.argb(160, 0, 0, 0))
-        panelBg.setStroke(dp(1), Color.argb(90, 255, 255, 255))
+        panelBg.setColor(Color.BLACK)
+        panelBg.setStroke(dp(1), Color.WHITE)
 
         panel = TextView(this)
         panel.setTypeface(Typeface.MONOSPACE)
         panel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        panel.setTextColor(Color.WHITE)
+        panel.setTextColor(GREEN)
         panel.setPadding(dp(10), dp(8), dp(10), dp(8))
         panel.background = panelBg
         val panelParams = FrameLayout.LayoutParams(
@@ -195,9 +195,9 @@ class MainActivity : Activity() {
         bannerParams.setMargins(dp(16), 0, dp(16), dp(32))
         root.addView(banner, bannerParams)
 
-        // Abertura: logo por 2 segundos, por cima de tudo
+        // Abertura: logo por 3 segundos, por cima de tudo
         val splash = FrameLayout(this)
-        splash.setBackgroundColor(Color.BLACK)
+        splash.setBackgroundColor(ORANGE)
         splash.isClickable = true
         val splashLogo = ImageView(this)
         splashLogo.setImageResource(R.drawable.logo_inicio)
@@ -219,9 +219,25 @@ class MainActivity : Activity() {
         handler.postDelayed({
             splash.animate().alpha(0f).setDuration(300).withEndAction {
                 splash.visibility = View.GONE
+                setBarsColor(Color.WHITE)
                 if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
             }.start()
-        }, 2000)
+        }, 3000)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setBarsColor(color: Int) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        // Em fundo branco, ícones das barras escuros para continuarem visíveis
+        val dv = window.decorView
+        val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        dv.systemUiVisibility = if (color == Color.WHITE) {
+            dv.systemUiVisibility or light
+        } else {
+            dv.systemUiVisibility and light.inv()
+        }
     }
 
     override fun onResume() {
@@ -396,6 +412,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private val ORANGE = Color.rgb(0xFC, 0x5C, 0x01)
         private val GREEN = Color.rgb(0, 160, 50)
         private val RED = Color.rgb(210, 20, 20)
         private const val KEY_TERMS = "terms_ok"
