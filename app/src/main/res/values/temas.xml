@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="laranja_marca">#FC5C01</color>
+
+    <!-- Tema claro: janelas (termos, escolha de apps) com fundo branco -->
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/laranja_marca</item>
+        <item name="android:colorAccent">@color/laranja_marca</item>
+        <!-- Fundo laranja enquanto o app abre, emendando com a abertura -->
+        <item name="android:windowBackground">@color/laranja_marca</item>
+    </style>
+</resources>

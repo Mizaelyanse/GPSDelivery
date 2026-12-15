@@ -166,8 +166,7 @@ class MainActivity : Activity() {
     private fun granted(p: String) =
         checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
-    private fun hasBackground() =
-        Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    private fun hasFine() = granted(Manifest.permission.ACCESS_FINE_LOCATION)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -308,7 +307,7 @@ class MainActivity : Activity() {
         gate.setBackgroundColor(Color.WHITE)
         gate.isClickable = true
         banner = TextView(this)
-        banner.text = "O app só funciona com a localização \"o tempo todo\" ativada.\n\n" +
+        banner.text = "O app só funciona com a localização precisa ativada.\n\n" +
             "Toque aqui para ativar."
         banner.setTextColor(Color.WHITE)
         banner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
@@ -336,7 +335,7 @@ class MainActivity : Activity() {
             )
         )
 
-        // Abertura: logo por 3 segundos, por cima de tudo
+        // Abertura: logo por 1,5 segundo, por cima de tudo
         val splash = FrameLayout(this)
         splash.setBackgroundColor(ORANGE)
         splash.isClickable = true
@@ -363,7 +362,7 @@ class MainActivity : Activity() {
                 setBarsColor(Color.WHITE)
                 if (!prefs.getBoolean(KEY_TERMS, false)) showTerms()
             }.start()
-        }, 3000)
+        }, 1500)
     }
 
     @Suppress("DEPRECATION")
@@ -447,8 +446,8 @@ class MainActivity : Activity() {
     }
 
     private fun refreshBanner() {
-        val ok = hasBackground()
-        gate.visibility = if (ok && granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+        val ok = hasFine()
+        gate.visibility = if (ok) {
             View.GONE
         } else {
             View.VISIBLE
@@ -460,7 +459,8 @@ class MainActivity : Activity() {
     private fun openAppSettings() {
         Toast.makeText(
             this,
-            "Toque em Permissões > Localização > Permitir o tempo todo",
+            "Toque em Permissões > Localização > Permitir durante o uso do app " +
+                "e ative \"Usar local exato\"",
             Toast.LENGTH_LONG
         ).show()
         startActivity(
@@ -572,47 +572,23 @@ class MainActivity : Activity() {
 
     /** Pede as permissões que faltam; devolve true se já estão todas ativas. */
     private fun askPermissions(): Boolean {
-        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
-            val perms = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-            if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
-            requestPermissions(perms.toTypedArray(), 1)
-            return false
-        }
-        if (!hasBackground()) {
-            askBackground()
-            return false
-        }
-        return true
-    }
-
-    private fun askBackground() {
-        val first = !prefs.getBoolean(KEY_ASKED_BG, false)
-        prefs.edit().putBoolean(KEY_ASKED_BG, true).apply()
-        if (!first) {
+        if (hasFine()) return true
+        val askedBefore = prefs.getBoolean(KEY_ASKED_FINE, false)
+        if (askedBefore &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+        ) {
+            // O Android não mostra mais a pergunta: só pelas configurações
             openAppSettings()
-            return
+            return false
         }
-        if (Build.VERSION.SDK_INT >= 30) {
-            AlertDialog.Builder(this)
-                .setTitle("Permitir o tempo todo")
-                .setMessage(
-                    "Para o GPS ficar estável com a tela bloqueada ou em outro app, " +
-                        "na próxima tela escolha \"Permitir o tempo todo\"."
-                )
-                .setCancelable(false)
-                .setPositiveButton("CONTINUAR") { _, _ ->
-                    requestPermissions(
-                        arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2
-                    )
-                }
-                .setNegativeButton("CANCELAR", null)
-                .show()
-        } else {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2)
-        }
+        prefs.edit().putBoolean(KEY_ASKED_FINE, true).apply()
+        val perms = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        requestPermissions(perms.toTypedArray(), 1)
+        return false
     }
 
     private fun startGps() {
@@ -632,20 +608,10 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refreshBanner()
-        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
-            Toast.makeText(this, "Permita a localização precisa", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (requestCode == 1) {
-            if (!hasBackground()) askBackground()
-        } else if (requestCode == 2) {
-            if (!hasBackground()) {
-                Toast.makeText(
-                    this,
-                    "Ative \"Permitir o tempo todo\" para o app funcionar",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+        if (!hasFine()) {
+            Toast.makeText(
+                this, "Permita a localização com \"local exato\" ativado", Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -655,7 +621,7 @@ class MainActivity : Activity() {
         private val RED = Color.rgb(210, 20, 20)
         private const val TICK_MS = 100L
         private const val KEY_TERMS = "terms_ok"
-        private const val KEY_ASKED_BG = "asked_bg"
+        private const val KEY_ASKED_FINE = "asked_fine"
 
         private val TERMS = """
 1. O que o app faz
@@ -670,8 +636,8 @@ Somente manter o GPS estável e mostrar essas informações na tela do app.
 4. Armazenamento e compartilhamento
 Os dados são usados apenas no seu aparelho, em tempo real. As leituras dos últimos 2 minutos ficam apenas na memória, para a lista da tela, e são apagadas ao desligar. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
 
-5. Localização em segundo plano
-Com a permissão "Permitir o tempo todo", o app continua lendo a localização com a tela bloqueada ou com outro app aberto, enquanto estiver ligado. Uma notificação fixa informa que ele está ativo.
+5. Localização com a tela bloqueada
+Enquanto estiver ligado, o app continua lendo a localização com a tela bloqueada ou com outro app aberto, por meio de um serviço em primeiro plano. Uma notificação fixa informa que ele está ativo.
 
 6. Seu controle
 Você pode desligar o app a qualquer momento pelo botão OFF, retirar a permissão nas configurações do Android ou desinstalar o aplicativo.
