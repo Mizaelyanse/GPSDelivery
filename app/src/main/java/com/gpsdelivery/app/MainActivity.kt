@@ -465,27 +465,26 @@ class MainActivity : Activity() {
             )
         )
 
-        // Abertura 1: fundo preto, logo e "criado pela Blvck Bloc" por 3 s
+        // Abertura 1: fundo preto, logo da Blvck Bloc e "criado por Blvck Bloc" ao lado, 3 s
         val intro = LinearLayout(this)
-        intro.orientation = LinearLayout.VERTICAL
+        intro.orientation = LinearLayout.HORIZONTAL
         intro.gravity = Gravity.CENTER
         intro.setBackgroundColor(Color.BLACK)
         intro.isClickable = true
         val introLogo = ImageView(this)
-        introLogo.setImageResource(R.drawable.logo_inicio)
-        introLogo.scaleType = ImageView.ScaleType.CENTER_CROP
-        introLogo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-        introLogo.clipToOutline = true
-        intro.addView(introLogo, LinearLayout.LayoutParams(dp(140), dp(140)))
+        introLogo.setImageResource(R.drawable.logo_blvck_bloc)
+        introLogo.scaleType = ImageView.ScaleType.FIT_CENTER
+        introLogo.contentDescription = "Blvck Bloc"
+        intro.addView(introLogo, LinearLayout.LayoutParams(dp(84), dp(84)))
         val credit = TextView(this)
-        credit.text = "criado pela Blvck Bloc"
+        credit.text = "criado por\nBlvck Bloc"
         credit.setTextColor(Color.WHITE)
-        credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         credit.letterSpacing = 0.06f
         val creditParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        creditParams.setMargins(0, dp(22), 0, 0)
+        creditParams.setMargins(dp(18), 0, 0, 0)
         intro.addView(credit, creditParams)
         root.addView(
             intro,
