@@ -29,8 +29,10 @@ jobs:
             echo "::error::Falta o secret KEYSTORE_BASE64 (chave de envio da Play Store)."
             exit 1
           fi
-          # Ignora espaços e quebras de linha que vêm junto ao colar
-          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' > "$RUNNER_TEMP/chave.b64"
+          # Usa só a linha mais comprida (a chave), ignorando texto e espaços colados junto
+          printf '%s\n' "$KEYSTORE_BASE64" | tr -d '\r' \
+            | awk '{ if (length($0) > length(m)) m = $0 } END { print m }' \
+            | tr -d ' \t\n' > "$RUNNER_TEMP/chave.b64"
           if ! base64 -d "$RUNNER_TEMP/chave.b64" > "$RUNNER_TEMP/envio.jks" 2>/dev/null; then
             echo "Tamanho colado: $(wc -c < "$RUNNER_TEMP/chave.b64") caracteres; caracteres estranhos: $(tr -d 'A-Za-z0-9+/=' < "$RUNNER_TEMP/chave.b64" | wc -c)"
             echo "::error::O secret KEYSTORE_BASE64 não está certo: cole de novo só a linha comprida do arquivo, inteira."
