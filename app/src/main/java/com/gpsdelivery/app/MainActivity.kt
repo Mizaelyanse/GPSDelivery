@@ -144,6 +144,7 @@ class MainActivity : Activity() {
     private lateinit var btn: TextView
     private lateinit var box: GradientDrawable
     private lateinit var banner: TextView
+    private lateinit var gate: FrameLayout
     private lateinit var title: TextView
     private lateinit var stats: TextView
     private lateinit var slotCorrida: SlotApp
@@ -265,29 +266,6 @@ class MainActivity : Activity() {
         feedParams.setMargins(0, dp(12), 0, 0)
         content.addView(feedCard, feedParams)
 
-        // ===== Aviso vermelho da permissão "o tempo todo" =====
-        val bannerBg = GradientDrawable()
-        bannerBg.setShape(GradientDrawable.RECTANGLE)
-        bannerBg.setCornerRadius(dp(6).toFloat())
-        bannerBg.setColor(RED)
-
-        banner = TextView(this)
-        banner.text = "ATENÇÃO: o app só funciona com a localização em " +
-            "\"Permitir o tempo todo\".\nToque aqui para ativar."
-        banner.setTextColor(Color.WHITE)
-        banner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        banner.setTypeface(Typeface.DEFAULT_BOLD)
-        banner.gravity = Gravity.CENTER
-        banner.setPadding(dp(16), dp(12), dp(16), dp(12))
-        banner.background = bannerBg
-        banner.setOnClickListener { openAppSettings() }
-        val bannerParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        bannerParams.setMargins(0, dp(12), 0, 0)
-        content.addView(banner, bannerParams)
-
         // ===== Embaixo: botão e os 2 atalhos de apps =====
         box = GradientDrawable()
         box.setShape(GradientDrawable.OVAL)
@@ -330,6 +308,39 @@ class MainActivity : Activity() {
         appsParams.gravity = Gravity.CENTER_HORIZONTAL
         appsParams.setMargins(0, dp(12), 0, 0)
         content.addView(apps, appsParams)
+
+        // ===== Tela de permissão: só o aviso, até ativar "o tempo todo" =====
+        gate = FrameLayout(this)
+        gate.setBackgroundColor(Color.WHITE)
+        gate.isClickable = true
+        banner = TextView(this)
+        banner.text = "O app só funciona com a localização \"o tempo todo\" ativada.\n\n" +
+            "Toque aqui para ativar."
+        banner.setTextColor(Color.WHITE)
+        banner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        banner.setTypeface(Typeface.DEFAULT_BOLD)
+        banner.gravity = Gravity.CENTER
+        banner.setPadding(dp(20), dp(20), dp(20), dp(20))
+        banner.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(RED)
+        }
+        banner.setOnClickListener { onGateTap() }
+        val bannerParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        )
+        bannerParams.setMargins(dp(24), 0, dp(24), 0)
+        gate.addView(banner, bannerParams)
+        root.addView(
+            gate,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
 
         // Abertura: logo por 3 segundos, por cima de tudo
         val splash = FrameLayout(this)
@@ -445,7 +456,11 @@ class MainActivity : Activity() {
 
     private fun refreshBanner() {
         val ok = hasBackground()
-        banner.visibility = if (ok) View.GONE else View.VISIBLE
+        gate.visibility = if (ok && granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            View.GONE
+        } else {
+            View.VISIBLE
+        }
         val appsOk = AppsEscolhidos.corrida != null && AppsEscolhidos.navegacao != null
         btn.alpha = if (GpsState.running || (ok && appsOk)) 1f else 0.5f
     }
@@ -529,6 +544,7 @@ class MainActivity : Activity() {
             showTerms()
             return
         }
+        if (!askPermissions()) return
         // Só liga depois de escolher os 2 apps
         if (AppsEscolhidos.corrida == null) {
             slotCorrida.escolher {
@@ -540,6 +556,19 @@ class MainActivity : Activity() {
             slotNavegacao.escolher()
             return
         }
+        startGps()
+    }
+
+    private fun onGateTap() {
+        if (!prefs.getBoolean(KEY_TERMS, false)) {
+            showTerms()
+            return
+        }
+        askPermissions()
+    }
+
+    /** Pede as permissões que faltam; devolve true se já estão todas ativas. */
+    private fun askPermissions(): Boolean {
         if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             val perms = mutableListOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
@@ -547,13 +576,13 @@ class MainActivity : Activity() {
             )
             if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
             requestPermissions(perms.toTypedArray(), 1)
-            return
+            return false
         }
         if (!hasBackground()) {
             askBackground()
-            return
+            return false
         }
-        startGps()
+        return true
     }
 
     private fun askBackground() {
@@ -605,11 +634,9 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode == 1) {
-            onToggle()
+            if (!hasBackground()) askBackground()
         } else if (requestCode == 2) {
-            if (hasBackground()) {
-                startGps()
-            } else {
+            if (!hasBackground()) {
                 Toast.makeText(
                     this,
                     "Ative \"Permitir o tempo todo\" para o app funcionar",
