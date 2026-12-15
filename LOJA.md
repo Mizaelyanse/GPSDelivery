@@ -1,0 +1,61 @@
+# Textos e respostas para a Play Store
+
+> Não cite marcas de outras empresas (iFood, Uber, 99, Keeta, Google Maps, Waze) na ficha da loja.
+> Não prometa "GPS melhor", "sinal mais forte" ou "mais corridas".
+
+## Ficha da loja
+
+**Nome do app** (até 30 caracteres)
+GPS Delivery
+
+**Descrição curta** (até 80 caracteres)
+Mantém o GPS ativo durante o turno e avisa quando o sinal fica fraco.
+
+**Descrição completa**
+O GPS Delivery foi feito para quem trabalha com entregas de moto ou bicicleta e precisa do GPS do celular sempre pronto.
+
+Com um toque em ON, o app mantém o GPS do aparelho ativo e atualizado, inclusive com a tela bloqueada ou com outro app aberto. Assim, os aplicativos que você usa no turno encontram uma localização recente quando precisam.
+
+O que você vê na tela, com dados reais do seu celular:
+• Coordenadas ao vivo, com hora e precisão
+• Satélites visíveis e em uso
+• Qualidade do sinal: ótimo, bom, regular ou fraco
+
+Avisos que ajudam no dia a dia:
+• Notificação quando o GPS fica sem posição, com precisão muito baixa ou com poucos satélites
+• Aviso quando a economia de bateria, a localização desligada ou as notificações desativadas podem atrapalhar
+• Resumo do turno ao desligar: tempo ligado e quanto tempo o sinal ficou bom
+
+Privacidade de verdade:
+• Sem internet, sem login, sem anúncios
+• Sua localização fica só na memória do celular e é apagada ao desligar
+• Nada é enviado a servidores
+
+Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garante mais corridas ou ganhos. Ele mantém o GPS ativo e mostra o que o seu celular está recebendo.
+
+**Categoria:** Mapas e navegação
+**Classificação indicativa:** Livre (responder o questionário sem conteúdo sensível)
+
+## Segurança dos dados (Data safety)
+- O app coleta ou compartilha algum dos tipos de dados exigidos? **Não.**
+  - Motivo: a localização e a lista de apps são processadas só no aparelho e nunca saem dele (a Play Store só considera "coletado" o dado enviado para fora do aparelho).
+- Os dados são criptografados em trânsito? **Não se aplica** (nada é transmitido).
+- O usuário pode pedir a exclusão dos dados? **Não se aplica** (nada é guardado fora do aparelho; desligar o app apaga tudo).
+
+## Declaração de serviço em primeiro plano (localização)
+- Tipo: **Localização** (`location`).
+- Descrição para o Google:
+  "O usuário liga o app pelo botão ON. Um serviço em primeiro plano, com notificação fixa visível, mantém o GPS ativo e recebe atualizações de localização enquanto o usuário trabalha com outros apps abertos ou com a tela bloqueada. O serviço para quando o usuário toca em OFF. A localização é usada apenas para mostrar o status do GPS ao usuário e avisá-lo quando o sinal fica fraco."
+- Vídeo: gravar a tela do celular tocando em ON, indo para outro app, mostrando a notificação fixa e voltando para tocar em OFF (30 a 60 s, enviar como link não listado do YouTube).
+
+## Permissões que o app pede
+- Localização precisa (durante o uso) — sem "o tempo todo".
+- Notificações — status do GPS e alertas.
+- Serviço em primeiro plano de localização e manter o celular acordado (WakeLock).
+
+## Antes de enviar
+1. Preencher nome e e-mail em `PRIVACIDADE.md` e nos termos do app.
+2. Publicar a política de privacidade num link público (o link deste arquivo no GitHub serve).
+3. Criar a chave de envio e os secrets do GitHub; rodar "Versão da loja (AAB)".
+4. Conta pessoal nova: teste fechado com pelo menos 12 testadores por 14 dias antes da produção.
+5. Imagens: ícone 512×512 (já existe), imagem de destaque 1024×500 e pelo menos 2 prints do celular (os prints do ramo `prints` servem de base).
