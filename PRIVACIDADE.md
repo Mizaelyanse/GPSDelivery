@@ -25,7 +25,7 @@ Tudo é processado **somente no aparelho, na memória**:
 
 Esses dados são **apagados quando o app é desligado**. O app **não grava histórico**, **não tem acesso à internet**, **não envia dados a servidores** e **não compartilha dados com terceiros**. Não há anúncios, login nem análise de uso.
 
-As únicas informações guardadas no aparelho são preferências simples do app: se o usuário já aceitou os termos de uso, se a abertura já foi vista, se a permissão de localização já foi pedida e se o GPS estava ligado (para avisar quando o próprio celular fechar o app). Nenhuma delas contém localização.
+As únicas informações guardadas no aparelho são preferências simples do app: se o usuário já aceitou os termos de uso, se a abertura já foi vista, se a permissão de localização já foi pedida, se o GPS estava ligado (para avisar quando o próprio celular fechar o app), a última versão aberta (para mostrar as novidades), quantos turnos de 30 minutos ou mais já foram feitos e a resposta ao pedido de avaliação. Nenhuma delas contém localização.
 
 ## 5. Localização com a tela bloqueada
 Enquanto estiver ligado, o app continua lendo a localização com a tela bloqueada ou com outro app aberto, por meio de um serviço em primeiro plano, com uma notificação fixa que avisa que ele está ativo. O app não usa a permissão de localização "o tempo todo".

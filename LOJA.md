@@ -70,6 +70,8 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 - Serviço em primeiro plano de localização e manter o celular acordado (WakeLock).
 
 ## Antes de enviar
+> A cada versão nova enviada, atualize o texto `NOVIDADES` no fim do `MainActivity.kt` (ele aparece uma vez para quem atualizar).
+
 1. ~~Contato e dados da empresa nos termos e na política~~ (feito).
 2. ~~Política de privacidade em link público~~ (feito: link acima).
 3. ~~Imagens da loja~~ (feito, pasta `loja/`):

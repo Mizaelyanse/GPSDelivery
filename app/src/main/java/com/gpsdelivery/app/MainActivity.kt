@@ -546,9 +546,13 @@ class MainActivity : Activity() {
         aberturaFeita = true
         setLightBars(!Tema.noite)
         if (!prefs.getBoolean(KEY_TERMS, false)) {
+            // Primeira vez: só os termos (e guarda a versão, sem mostrar novidades)
+            prefs.edit().putLong(KEY_VERSAO_VISTA, versaoAtual()).apply()
             showTerms()
         } else if (GpsService.estavaLigado(this) && !GpsState.running) {
             showFechado()
+        } else {
+            talvezMostrarNovidades()
         }
     }
 
@@ -740,7 +744,81 @@ class MainActivity : Activity() {
                     "Este resumo não é salvo."
             )
             .setPositiveButton("OK", null)
+            .setOnDismissListener { talvezPedirAvaliacao(turnoMs) }
             .show()
+    }
+
+    /**
+     * Pede a avaliação na Play Store depois de alguns turnos de verdade (30 min ou mais).
+     * Aparece igual para todos, sem perguntar antes se gostou e sem prêmio (regras do Google).
+     */
+    private fun talvezPedirAvaliacao(turnoMs: Long) {
+        if (turnoMs < TURNO_LONGO_MS || isFinishing || isDestroyed) return
+        val turnos = prefs.getInt(KEY_TURNOS_LONGOS, 0) + 1
+        prefs.edit().putInt(KEY_TURNOS_LONGOS, turnos).apply()
+        val proxima = prefs.getInt(KEY_PROXIMA_AVALIACAO, TURNOS_ATE_AVALIAR)
+        if (proxima < 0 || turnos < proxima) return
+        Tema.dialogo(this)
+            .setTitle("Avalie o GPS Delivery")
+            .setMessage(
+                "Sua avaliação na Play Store ajuda outros motoboys a encontrarem o app " +
+                    "e ajuda a gente a melhorar."
+            )
+            .setPositiveButton("AVALIAR AGORA") { _, _ ->
+                prefs.edit().putInt(KEY_PROXIMA_AVALIACAO, -1).apply()
+                abrirLoja()
+            }
+            .setNeutralButton("MAIS TARDE") { _, _ ->
+                prefs.edit().putInt(KEY_PROXIMA_AVALIACAO, turnos + TURNOS_ATE_AVALIAR).apply()
+            }
+            .setNegativeButton("NÃO, OBRIGADO") { _, _ ->
+                prefs.edit().putInt(KEY_PROXIMA_AVALIACAO, -1).apply()
+            }
+            .show()
+    }
+
+    /** Abre a página do app na Play Store (pelo app da loja; sem internet no GPS Delivery). */
+    private fun abrirLoja() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")))
+        } catch (e: Exception) {
+            abrirLink("https://play.google.com/store/apps/details?id=$packageName")
+        }
+    }
+
+    /** Indicar para um colega: manda o link da loja pelo WhatsApp ou outro app. */
+    private fun indicar() {
+        val texto = "Uso o GPS Delivery no meu turno: ele mantém o GPS do celular ativo e " +
+            "mostra de onde vem o sinal. Baixe na Play Store: " +
+            "https://play.google.com/store/apps/details?id=$packageName"
+        val envio = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, texto)
+        try {
+            startActivity(Intent.createChooser(envio, "Indicar para um colega"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Nenhum app para compartilhar", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Depois de uma atualização, mostra uma vez o que mudou. */
+    private fun talvezMostrarNovidades(): Boolean {
+        val atual = versaoAtual()
+        val vista = prefs.getLong(KEY_VERSAO_VISTA, 0L)
+        prefs.edit().putLong(KEY_VERSAO_VISTA, atual).apply()
+        // Primeira instalação (vista = 0) ou mesma versão: não mostra
+        if (vista == 0L || vista >= atual) return false
+        Tema.dialogo(this)
+            .setTitle("Novidades desta versão")
+            .setMessage(NOVIDADES)
+            .setPositiveButton("OK", null)
+            .show()
+        return true
+    }
+
+    private fun versaoAtual(): Long {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION")
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
     }
 
     private fun refreshBanner() {
@@ -954,13 +1032,17 @@ class MainActivity : Activity() {
         pop.menu.add(0, 1, 0, "Dicas para melhorar o GPS")
         pop.menu.add(0, 2, 1, "Termos e privacidade")
         pop.menu.add(0, 3, 2, "Fale conosco")
-        pop.menu.add(0, 4, 3, "Sobre o app")
+        pop.menu.add(0, 5, 3, "Indicar para um colega")
+        pop.menu.add(0, 6, 4, "Avaliar na Play Store")
+        pop.menu.add(0, 4, 5, "Sobre o app")
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> showDicas()
                 2 -> showTermosLeitura()
                 3 -> showContato()
                 4 -> showSobre()
+                5 -> indicar()
+                6 -> abrirLoja()
             }
             true
         }
@@ -1153,6 +1235,20 @@ class MainActivity : Activity() {
         private const val KEY_TERMS = "terms_ok"
         private const val KEY_ASKED_FINE = "asked_fine"
         private const val KEY_INTRO_VISTA = "intro_vista"
+        private const val KEY_TURNOS_LONGOS = "turnos_longos"
+        private const val KEY_PROXIMA_AVALIACAO = "proxima_avaliacao"
+        private const val KEY_VERSAO_VISTA = "versao_vista"
+        /** Turno que conta para o pedido de avaliação, e de quantos em quantos perguntar. */
+        private const val TURNO_LONGO_MS = 30 * 60 * 1000L
+        private const val TURNOS_ATE_AVALIAR = 3
+
+        /** O que mudou nesta versão (atualize a cada versão enviada à loja). */
+        private const val NOVIDADES =
+            "• Mapa dos satélites no centro da tela, girando com o celular\n" +
+                "• Detecção de obstáculo provável e de local coberto\n" +
+                "• Barrinhas por sistema: GPS, GLONASS, Galileo e BeiDou\n" +
+                "• Dicas para melhorar o GPS no menu\n" +
+                "• Modo noturno automático e tempo ligado"
         private const val URL_PRIVACIDADE =
             "https://github.com/Mizaelyanse/GPSDelivery/blob/main/PRIVACIDADE.md"
 
