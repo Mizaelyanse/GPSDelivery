@@ -20,10 +20,19 @@ O que você vê na tela, com dados reais do seu celular:
 • Coordenadas ao vivo, com hora e precisão
 • Satélites visíveis e em uso
 • Qualidade do sinal: ótimo, bom, regular ou fraco
+• Céu do GPS: mapa com cada satélite captado (GPS, GLONASS, Galileo e BeiDou) e se o celular recebe GPS de duas frequências (L5)
+• Tempo ligado no turno
+
+Feito para o dia a dia na rua:
+• Escolha seu app de trabalho e seu app de navegação e abra os dois direto pela notificação
+• Desligue pela própria notificação, sem abrir o app
+• Modo noturno automático, das 18h às 6h, para não ofuscar à noite
+• Vibração ao ligar e desligar
 
 Avisos que ajudam no dia a dia:
 • Notificação quando o GPS fica sem posição, com precisão muito baixa ou com poucos satélites
 • Aviso quando a economia de bateria, a localização desligada ou as notificações desativadas podem atrapalhar
+• Aviso quando o próprio celular fecha o app no meio do turno, com atalho para corrigir a bateria
 • Resumo do turno ao desligar: tempo ligado e quanto tempo o sinal ficou bom
 
 Privacidade de verdade:
@@ -67,8 +76,8 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 3. ~~Imagens da loja~~ (feito, pasta `loja/`):
    - Ícone 512×512: `app/src/main/res/drawable-nodpi/icone_play_store_512_laranja.png`
    - Destaque 1024×500: `loja/destaque_1024x500.png`
-   - Prints do celular: `loja/print_1.png`, `print_2.png`, `print_3.png` (feitos no celular virtual; o ideal é refazer com prints do seu celular, que mostram o modelo e os satélites reais — mande os prints que eu remonto com `scripts/imagens_loja.py`).
-4. Criar os 4 secrets da chave no GitHub e rodar "Versão da loja (AAB)".
+   - Prints do celular: `loja/print_1.png`, `print_2.png`, `print_3.png` — **desatualizados** (sem o menu, o tempo ligado e o céu do GPS) e feitos no celular virtual. Refazer com prints do seu celular: tela ligada, Céu do GPS e resumo do turno; eu remonto com `scripts/imagens_loja.py`.
+4. ~~Criar os 4 secrets da chave no GitHub~~ (feito). Rodar "Versão da loja (AAB)" de novo logo antes de enviar, para o AAB ter a versão mais nova do app.
 5. Pedir o número **D-U-N-S** da empresa (gratuito, Dun & Bradstreet; leva alguns dias).
 6. Criar a conta de **empresa** no Play Console (US$ 25) com a Blvck Bloc Inova Simples (CNPJ 70.653.829/0001-79) e o perfil de pagamentos (necessário para app pago). Conta de empresa não precisa do teste fechado de 12 pessoas por 14 dias.
 7. Gravar o vídeo da declaração de localização (ver acima).
