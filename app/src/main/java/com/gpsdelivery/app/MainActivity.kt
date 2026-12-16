@@ -74,7 +74,6 @@ class MainActivity : Activity() {
     private var avisoAcao: (() -> Unit)? = null
     private var ticks = 0
     private lateinit var stats: TextView
-    private lateinit var orbita: OrbitaApps
     private lateinit var root: FrameLayout
     private lateinit var topBg: GradientDrawable
     private lateinit var feedBg: GradientDrawable
@@ -347,44 +346,35 @@ class MainActivity : Activity() {
             )
             onToggle()
         }
-        // Linha de baixo: apps girando à esquerda e o botão no centro
-        orbita = OrbitaApps(this, ORANGE)
-        orbita.setOnClickListener {
-            Toast.makeText(this, "Aperte e segure para mudar os apps", Toast.LENGTH_SHORT).show()
-        }
-        orbita.setOnLongClickListener {
-            EscolhaApp.escolherOsDois(this) { orbita.atualizar(); refreshBanner() }
-            true
-        }
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        val orbParams = LinearLayout.LayoutParams(dp(92), dp(92))
-        orbParams.setMargins(0, 0, dp(16), 0)
-        row.addView(orbita, orbParams)
-        row.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
-        // À direita (mesma largura dos apps, para o botão ficar no centro): tempo ligado
+        // Embaixo: botão centralizado e, logo abaixo dele, o tempo ligado
+        val bottom = LinearLayout(this)
+        bottom.orientation = LinearLayout.VERTICAL
+        bottom.gravity = Gravity.CENTER_HORIZONTAL
+        bottom.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
         val tempoBox = LinearLayout(this)
-        tempoBox.orientation = LinearLayout.VERTICAL
-        tempoBox.gravity = Gravity.CENTER
-        tempoBox.setPadding(dp(16), 0, 0, 0)
+        tempoBox.orientation = LinearLayout.HORIZONTAL
+        tempoBox.gravity = Gravity.CENTER_VERTICAL
         tempoRotulo = TextView(this)
-        tempoRotulo.text = "tempo ligado"
+        tempoRotulo.text = "tempo ligado  "
         tempoRotulo.setTextColor(Color.rgb(140, 140, 140))
-        tempoRotulo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        tempoRotulo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         tempoBox.addView(tempoRotulo)
         tempoValor = TextView(this)
         tempoValor.setTextColor(Color.rgb(34, 34, 34))
-        tempoValor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        tempoValor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         tempoValor.setTypeface(Typeface.DEFAULT_BOLD)
         tempoBox.addView(tempoValor)
-        row.addView(tempoBox, LinearLayout.LayoutParams(dp(108), dp(92)))
-        val rowParams = LinearLayout.LayoutParams(
+        val tempoParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        rowParams.gravity = Gravity.CENTER_HORIZONTAL
-        rowParams.setMargins(0, dp(12), 0, 0)
-        content.addView(row, rowParams)
+        tempoParams.setMargins(0, dp(6), 0, 0)
+        bottom.addView(tempoBox, tempoParams)
+        val bottomParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        bottomParams.gravity = Gravity.CENTER_HORIZONTAL
+        bottomParams.setMargins(0, dp(12), 0, 0)
+        content.addView(bottom, bottomParams)
 
         // ===== Tela de permissão: só o aviso, até ativar "o tempo todo" =====
         gate = FrameLayout(this)
@@ -615,7 +605,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        orbita.atualizar()
         ticks = 0
         bussola?.let { sensores?.registerListener(ouvinteBussola, it, SensorManager.SENSOR_DELAY_UI) }
         handler.post(ticker)
@@ -627,7 +616,7 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    private fun statsText(visible: String, used: String, precision: String): CharSequence {
+    private fun statsText(used: String, precision: String): CharSequence {
         val sb = SpannableStringBuilder()
         val iconPx = (stats.textSize * 1.15f).toInt()
         fun item(tipo: Int, texto: String, ultimo: Boolean) {
@@ -639,8 +628,7 @@ class MainActivity : Activity() {
             sb.append(" ").append(texto)
             if (!ultimo) sb.append("   ")
         }
-        item(Icones.OLHO, "Visíveis: $visible", false)
-        item(Icones.BARRAS, "Em uso: $used", false)
+        item(Icones.BARRAS, "Satélites em uso: $used", false)
         item(Icones.PINO, "Precisão: $precision", true)
         return sb
     }
@@ -656,8 +644,8 @@ class MainActivity : Activity() {
         )
         while (sp > 8f) {
             p.textSize = sp * pxPorSp
-            val w = p.measureText(" Visíveis: 99   Em uso: 99   Precisão: 99 m") +
-                3 * p.textSize * 1.15f
+            val w = p.measureText(" Satélites em uso: 99   Precisão: 99 m") +
+                2 * p.textSize * 1.15f
             if (w <= avail) break
             sp -= 0.5f
         }
@@ -668,14 +656,13 @@ class MainActivity : Activity() {
     private fun syncPanel() {
         val on = GpsState.running
         val acc = GpsState.accuracy
-        val visible = if (on) GpsState.total.toString() else "--"
         val used = if (on) GpsState.used.toString() else "--"
         val precision = if (on && acc >= 0) {
             String.format(Locale.US, "%.0f m", acc)
         } else {
             "--"
         }
-        stats.text = statsText(visible, used, precision)
+        stats.text = statsText(used, precision)
 
         // Qualidade do sinal ao lado do modelo do celular
         val idade = GpsState.idadeFixMs()
@@ -756,8 +743,7 @@ class MainActivity : Activity() {
         } else {
             View.VISIBLE
         }
-        val appsOk = AppsEscolhidos.corrida != null && AppsEscolhidos.navegacao != null
-        btn.alpha = if (GpsState.running || (ok && appsOk)) 1f else 0.5f
+        btn.alpha = if (GpsState.running || ok) 1f else 0.5f
     }
 
     private fun openAppSettings() {
@@ -815,11 +801,7 @@ class MainActivity : Activity() {
         ceu.invalidate()
         barras.invalidate()
         if (!GpsState.running) {
-            veredito.text = if (AppsEscolhidos.corrida == null || AppsEscolhidos.navegacao == null) {
-                "Toque em ON e escolha seus 2 apps"
-            } else {
-                "Toque em ON para começar"
-            }
+            veredito.text = "Toque em ON para começar"
             veredito.setTextColor(Tema.dica)
             linhaAoVivo.text = ""
             return
@@ -1052,7 +1034,6 @@ class MainActivity : Activity() {
     }
 
     private fun syncButton() {
-        orbita.girando = GpsState.running
         if (GpsState.running) {
             box.setColor(RED)
             btn.text = "OFF"
@@ -1062,7 +1043,6 @@ class MainActivity : Activity() {
             btn.text = "ON"
             btn.contentDescription = "Ligar GPS"
         }
-        orbita.contentDescription = "Apps escolhidos. Toque e segure para trocar"
 
         // Tempo ligado (dado do serviço, atualizado a cada segundo)
         if (GpsState.running) {
@@ -1090,9 +1070,6 @@ class MainActivity : Activity() {
             GpsState.reset()
             showResumo(turnoMs, bomMs, alertas)
             syncButton()
-            // Ao desligar, os apps escolhidos são desconectados
-            AppsEscolhidos.limpar()
-            orbita.atualizar()
             return
         }
         if (!prefs.getBoolean(KEY_TERMS, false)) {
@@ -1100,28 +1077,6 @@ class MainActivity : Activity() {
             return
         }
         if (!askPermissions()) return
-        // Só liga depois de escolher os 2 apps
-        val mudou = { orbita.atualizar(); refreshBanner() }
-        if (AppsEscolhidos.corrida == null) {
-            EscolhaApp.abrir(
-                this, EscolhaApp.PERGUNTA_TRABALHO, EscolhaApp.EXEMPLOS_TRABALHO
-            ) { p ->
-                AppsEscolhidos.corrida = p
-                mudou()
-                if (AppsEscolhidos.navegacao == null) {
-                    EscolhaApp.abrir(
-                        this, EscolhaApp.PERGUNTA_NAVEGACAO, EscolhaApp.EXEMPLOS_NAVEGACAO
-                    ) { n -> AppsEscolhidos.navegacao = n; mudou() }
-                }
-            }
-            return
-        }
-        if (AppsEscolhidos.navegacao == null) {
-            EscolhaApp.abrir(
-                this, EscolhaApp.PERGUNTA_NAVEGACAO, EscolhaApp.EXEMPLOS_NAVEGACAO
-            ) { n -> AppsEscolhidos.navegacao = n; mudou() }
-            return
-        }
         startGps()
     }
 
@@ -1199,7 +1154,7 @@ class MainActivity : Activity() {
 O GPS Delivery mantém o GPS do seu aparelho ativo e atualizado enquanto estiver ligado, para ajudar a manter o sinal estável.
 
 2. Dados utilizados
-Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado. Para você escolher seus 2 apps, o GPS Delivery lê a lista de apps instalados; isso fica só na memória do aparelho e é apagado ao desligar.
+Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado.
 
 3. Finalidade
 Somente manter o GPS estável e mostrar essas informações na tela do app.

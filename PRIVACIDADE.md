@@ -16,13 +16,11 @@ O GPS Delivery mantém o GPS do aparelho ativo e atualizado enquanto o usuário 
 
 ## 3. Dados que o app usa
 - **Localização precisa** (latitude, longitude e precisão) e dados do sinal de GPS (número de satélites).
-- **Lista de apps instalados**, apenas para o usuário escolher o app de trabalho e o de navegação.
 - **Modelo do aparelho**, apenas para exibir na tela.
 
 ## 4. Onde os dados ficam
 Tudo é processado **somente no aparelho, na memória**:
 - a posição atual e os dados dos satélites, usados na tela;
-- os 2 apps escolhidos;
 - o resumo do turno (tempo ligado e qualidade do sinal).
 
 Esses dados são **apagados quando o app é desligado**. O app **não grava histórico**, **não tem acesso à internet**, **não envia dados a servidores** e **não compartilha dados com terceiros**. Não há anúncios, login nem análise de uso.

@@ -24,7 +24,6 @@ O que você vê na tela, com dados reais do seu celular:
 • Tempo ligado no turno
 
 Feito para o dia a dia na rua:
-• Escolha seu app de trabalho e seu app de navegação e abra os dois direto pela notificação
 • Desligue pela própria notificação, sem abrir o app
 • Modo noturno automático, das 18h às 6h, para não ofuscar à noite
 • Vibração ao ligar e desligar
@@ -55,7 +54,7 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 
 ## Segurança dos dados (Data safety)
 - O app coleta ou compartilha algum dos tipos de dados exigidos? **Não.**
-  - Motivo: a localização e a lista de apps são processadas só no aparelho e nunca saem dele (a Play Store só considera "coletado" o dado enviado para fora do aparelho).
+  - Motivo: a localização é processada só no aparelho e nunca sai dele (a Play Store só considera "coletado" o dado enviado para fora do aparelho).
 - Os dados são criptografados em trânsito? **Não se aplica** (nada é transmitido).
 - O usuário pode pedir a exclusão dos dados? **Não se aplica** (nada é guardado fora do aparelho; desligar o app apaga tudo).
 

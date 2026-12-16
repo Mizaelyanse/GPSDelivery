@@ -203,7 +203,6 @@ class GpsService : Service(), LocationListener {
                     Triple(GpsState.turnoMs, GpsState.turnoBomMs, GpsState.turnoAlertas)
             }
             marcarLigado(this, false)
-            AppsEscolhidos.limpar()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -311,27 +310,7 @@ class GpsService : Service(), LocationListener {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .apply {
-                // Atalhos: os 2 apps escolhidos e "Desligar"
-                var req = 10
-                for (pacote in listOfNotNull(AppsEscolhidos.corrida, AppsEscolhidos.navegacao)) {
-                    val abrir = packageManager.getLaunchIntentForPackage(pacote) ?: continue
-                    val nome = try {
-                        packageManager.getApplicationLabel(
-                            packageManager.getApplicationInfo(pacote, 0)
-                        ).toString()
-                    } catch (e: Exception) {
-                        continue
-                    }
-                    val piApp = PendingIntent.getActivity(
-                        this@GpsService, req++, abrir, PendingIntent.FLAG_IMMUTABLE
-                    )
-                    addAction(
-                        Notification.Action.Builder(
-                            Icon.createWithResource(this@GpsService, android.R.drawable.ic_menu_send),
-                            nome, piApp
-                        ).build()
-                    )
-                }
+                // Botão "Desligar" direto na notificação
                 val piStop = PendingIntent.getService(
                     this@GpsService, 20,
                     Intent(this@GpsService, GpsService::class.java).setAction(ACTION_DESLIGAR),

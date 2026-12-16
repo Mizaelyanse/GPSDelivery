@@ -1,10 +1,11 @@
 """Monta as imagens da Play Store (1080x1920) a partir de prints do celular.
 
 Uso: python3 scripts/imagens_loja.py PASTA_DOS_PRINTS
-Os prints devem se chamar ligado.png, escolha.png e resumo.png
+Os prints devem se chamar ligado.png, dicas.png e resumo_do_turno.png
 (ou os nomes do ramo "prints"). Saída: loja/print_1.png, print_2.png, print_3.png.
 Precisa da biblioteca Pillow e da fonte Inter.
 """
+import glob
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
@@ -13,18 +14,19 @@ LARANJA = (252, 92, 1)
 BRANCO = (255, 255, 255)
 FONTE = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
 ITENS = [
-    (("ligado", "08_ligado"), "Coordenadas ao vivo,", "com hora e precisão"),
-    (("escolha", "05_escolha_app_trabalho"), "Escolha seu app de", "trabalho e de navegação"),
-    (("resumo", "11_resumo_do_turno"), "Resumo do turno", "ao desligar"),
+    ("ligado", "Veja de onde vem", "o sinal do GPS"),
+    ("dicas", "Dicas para", "melhorar o GPS"),
+    ("resumo_do_turno", "Resumo do turno", "ao desligar"),
 ]
 
 
-def achar(pasta, nomes):
-    for n in nomes:
-        p = os.path.join(pasta, n + ".png")
-        if os.path.exists(p):
-            return p
-    raise SystemExit(f"Não achei {nomes[0]}.png em {pasta}")
+def achar(pasta, nome):
+    # Aceita "ligado.png" ou os nomes numerados do ramo prints ("11_ligado.png")
+    achados = sorted(glob.glob(os.path.join(pasta, nome + ".png"))) + \
+        sorted(glob.glob(os.path.join(pasta, "*_" + nome + ".png")))
+    if achados:
+        return achados[0]
+    raise SystemExit(f"Não achei {nome}.png em {pasta}")
 
 
 def montar(pasta):

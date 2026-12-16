@@ -97,19 +97,9 @@ print dicas
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 
-BTN=$(tap "texto=ON")
-sleep 1.5
-print escolha_app_trabalho
-tap "item=0"
-sleep 1.5
-print escolha_app_navegacao
-tap "item=1"
-sleep 1
-print pronto_para_ligar
-
-# Liga (o botão não muda de lugar; a tela ligada anima e não dá para ler)
+# Liga com um toque (o botão não muda de lugar)
 for i in $(seq 1 160); do gps; sleep 0.5; done &
-adb shell input tap $BTN
+BTN=$(tap "texto=ON")
 sleep 8
 print ligado anima
 adb shell input tap $MAPA
@@ -123,7 +113,7 @@ print notificacoes anima
 adb shell cmd statusbar collapse
 sleep 1
 
-# Vai para outro app e volta: a lista não pode ter buraco
+# Vai para outro app e volta
 adb shell input keyevent KEYCODE_HOME
 sleep 6
 adb shell am start -n $PKG/.MainActivity
