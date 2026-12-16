@@ -88,6 +88,11 @@ print tela_desligada
 # Posição do cartão de cima (abre o mapa do céu)
 dump
 CARD=$(python3 "$DIR/ui.py" /tmp/ui.xml "desc=mapa do céu")
+tap "desc=Menu" > /dev/null
+sleep 1
+print menu
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 
 BTN=$(tap "texto=ON")
 sleep 1.5

@@ -132,6 +132,12 @@ object GpsState {
     /** Alertas de GPS fraco mostrados neste turno. */
     @Volatile var turnoAlertas = 0
 
+    /**
+     * Resumo do turno desligado pela notificação, para mostrar quando o app abrir.
+     * Só na memória (tempo ligado, tempo bom, alertas); não é apagado pelo reset().
+     */
+    @Volatile var resumoPendente: Triple<Long, Long, Int>? = null
+
     /** Há quanto tempo (ms) chegou a última posição; -1 se nenhuma. */
     fun idadeFixMs(): Long =
         if (lastFixMs == 0L) -1L else System.currentTimeMillis() - lastFixMs
@@ -227,6 +233,10 @@ class GpsService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DESLIGAR) {
             // Botão "Desligar" da notificação: desliga como o OFF do app
+            if (GpsState.running) {
+                GpsState.resumoPendente =
+                    Triple(GpsState.turnoMs, GpsState.turnoBomMs, GpsState.turnoAlertas)
+            }
             marcarLigado(this, false)
             AppsEscolhidos.limpar()
             stopForeground(STOP_FOREGROUND_REMOVE)

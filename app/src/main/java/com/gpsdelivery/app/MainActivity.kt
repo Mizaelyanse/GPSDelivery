@@ -35,6 +35,7 @@ import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -196,6 +197,10 @@ class MainActivity : Activity() {
     private var ticks = 0
     private lateinit var stats: TextView
     private lateinit var orbita: OrbitaApps
+    private lateinit var tempoRotulo: TextView
+    private lateinit var tempoValor: TextView
+    /** A abertura já terminou (ou foi pulada). */
+    private var aberturaFeita = false
 
     private var lastShownMs = 0L
 
@@ -203,6 +208,13 @@ class MainActivity : Activity() {
         override fun run() {
             pushNewReadings()
             syncButton()
+            // Resumo do turno desligado pela notificação
+            if (aberturaFeita) {
+                GpsState.resumoPendente?.let { (t, b, a) ->
+                    GpsState.resumoPendente = null
+                    showResumo(t, b, a)
+                }
+            }
             syncPanel()
             refreshBanner()
             // Diagnóstico a cada ~2 s (consultas ao sistema)
@@ -290,16 +302,22 @@ class MainActivity : Activity() {
         )
         qParams.setMargins(dp(8), 0, 0, 0)
         titleRow.addView(quality, qParams)
-        // Seta discreta: o cartão abre o mapa do céu
-        val seta = TextView(this)
-        seta.text = "›"
-        seta.setTextColor(Color.rgb(170, 170, 170))
-        seta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        val setaParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        // Menu discreto (⋮): céu do GPS, termos, contato e sobre
+        val menu = TextView(this)
+        menu.text = "⋮"
+        menu.setTextColor(Color.rgb(150, 150, 150))
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+        menu.setTypeface(Typeface.DEFAULT_BOLD)
+        menu.gravity = Gravity.CENTER
+        menu.setPadding(dp(10), 0, dp(4), 0)
+        menu.contentDescription = "Menu"
+        menu.setOnClickListener { showMenu(it) }
+        titleRow.addView(
+            menu,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         )
-        setaParams.setMargins(dp(6), 0, 0, 0)
-        titleRow.addView(seta, setaParams)
         info.addView(titleRow)
         stats = TextView(this)
         stats.setTextColor(Color.rgb(60, 60, 60))
@@ -400,8 +418,22 @@ class MainActivity : Activity() {
         orbParams.setMargins(0, 0, dp(16), 0)
         row.addView(orbita, orbParams)
         row.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
-        // Espaço vazio à direita, do tamanho dos apps, para o botão ficar no centro
-        row.addView(View(this), LinearLayout.LayoutParams(dp(108), dp(92)))
+        // À direita (mesma largura dos apps, para o botão ficar no centro): tempo ligado
+        val tempoBox = LinearLayout(this)
+        tempoBox.orientation = LinearLayout.VERTICAL
+        tempoBox.gravity = Gravity.CENTER
+        tempoBox.setPadding(dp(16), 0, 0, 0)
+        tempoRotulo = TextView(this)
+        tempoRotulo.text = "tempo ligado"
+        tempoRotulo.setTextColor(Color.rgb(140, 140, 140))
+        tempoRotulo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        tempoBox.addView(tempoRotulo)
+        tempoValor = TextView(this)
+        tempoValor.setTextColor(Color.rgb(34, 34, 34))
+        tempoValor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        tempoValor.setTypeface(Typeface.DEFAULT_BOLD)
+        tempoBox.addView(tempoValor)
+        row.addView(tempoBox, LinearLayout.LayoutParams(dp(108), dp(92)))
         val rowParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
@@ -526,22 +558,43 @@ class MainActivity : Activity() {
         setContentView(root)
         setLightBars(false)
 
-        handler.postDelayed({
-            intro.animate().alpha(0f).setDuration(400).withEndAction {
+        // Abertura: com o GPS já ligado, pula tudo; na 1ª vez, Blvck Bloc + laranja (6 s);
+        // nas outras, só a laranja (3 s)
+        if (GpsState.running) {
+            intro.visibility = View.GONE
+            splash.visibility = View.GONE
+            fimDaAbertura()
+        } else {
+            val primeiraVez = !prefs.getBoolean(KEY_INTRO_VISTA, false)
+            prefs.edit().putBoolean(KEY_INTRO_VISTA, true).apply()
+            val introMs = if (primeiraVez) INTRO_MS else 0L
+            if (primeiraVez) {
+                handler.postDelayed({
+                    intro.animate().alpha(0f).setDuration(400).withEndAction {
+                        intro.visibility = View.GONE
+                    }.start()
+                }, introMs)
+            } else {
                 intro.visibility = View.GONE
-            }.start()
-        }, INTRO_MS)
-        handler.postDelayed({
-            splash.animate().alpha(0f).setDuration(300).withEndAction {
-                splash.visibility = View.GONE
-                setLightBars(true)
-                if (!prefs.getBoolean(KEY_TERMS, false)) {
-                    showTerms()
-                } else if (GpsService.estavaLigado(this) && !GpsState.running) {
-                    showFechado()
-                }
-            }.start()
-        }, INTRO_MS + SPLASH_MS)
+            }
+            handler.postDelayed({
+                splash.animate().alpha(0f).setDuration(300).withEndAction {
+                    splash.visibility = View.GONE
+                    fimDaAbertura()
+                }.start()
+            }, introMs + SPLASH_MS)
+        }
+    }
+
+    /** Depois da abertura: termos, aviso de app fechado ou resumo pendente. */
+    private fun fimDaAbertura() {
+        aberturaFeita = true
+        setLightBars(true)
+        if (!prefs.getBoolean(KEY_TERMS, false)) {
+            showTerms()
+        } else if (GpsService.estavaLigado(this) && !GpsState.running) {
+            showFechado()
+        }
     }
 
     /** Espaço ocupado pelas barras do sistema: esquerda, topo, direita, base. */
@@ -793,6 +846,86 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Menu do ⋮: céu do GPS, termos e privacidade, fale conosco e sobre. */
+    private fun showMenu(anchor: View) {
+        val pop = PopupMenu(this, anchor)
+        pop.menu.add(0, 1, 0, "Céu do GPS")
+        pop.menu.add(0, 2, 1, "Termos e privacidade")
+        pop.menu.add(0, 3, 2, "Fale conosco")
+        pop.menu.add(0, 4, 3, "Sobre o app")
+        pop.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> showCeu()
+                2 -> showTermosLeitura()
+                3 -> showContato()
+                4 -> showSobre()
+            }
+            true
+        }
+        pop.show()
+    }
+
+    /** Termos para reler a qualquer momento (e o link da política completa). */
+    private fun showTermosLeitura() {
+        AlertDialog.Builder(this)
+            .setTitle("Termos de uso e privacidade")
+            .setMessage(TERMS.substringBefore("\n\nAo tocar em ACEITAR"))
+            .setPositiveButton("FECHAR", null)
+            .setNeutralButton("POLÍTICA COMPLETA") { _, _ -> abrirLink(URL_PRIVACIDADE) }
+            .show()
+    }
+
+    /** Contato: abre o WhatsApp, o Instagram ou o e-mail (pelos próprios apps). */
+    private fun showContato() {
+        val opcoes = arrayOf(
+            "WhatsApp: (19) 99517-1628",
+            "Instagram: @blvckbloc",
+            "E-mail: blvckbloc@outlook.com"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Fale conosco")
+            .setItems(opcoes) { _, i ->
+                when (i) {
+                    0 -> abrirLink("https://wa.me/5519995171628")
+                    1 -> abrirLink("https://www.instagram.com/blvckbloc")
+                    else -> abrirLink("mailto:blvckbloc@outlook.com")
+                }
+            }
+            .setNegativeButton("FECHAR", null)
+            .show()
+    }
+
+    private fun showSobre() {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION")
+        val codigo = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        AlertDialog.Builder(this)
+            .setTitle("GPS Delivery")
+            .setMessage(
+                "Versão ${info.versionName} ($codigo)\n\n" +
+                    "Mantém o GPS do celular ativo durante o turno e mostra os dados reais " +
+                    "do sinal. Sem internet, sem anúncios e sem guardar sua localização.\n\n" +
+                    "criado por Blvck Bloc\n" +
+                    "Blvck Bloc Inova Simples\nCNPJ 70.653.829/0001-79"
+            )
+            .setPositiveButton("FECHAR", null)
+            .show()
+    }
+
+    /** Abre um link ou e-mail com o app do celular (o GPS Delivery não usa internet). */
+    private fun abrirLink(uri: String) {
+        val intent = if (uri.startsWith("mailto:")) {
+            Intent(Intent.ACTION_SENDTO, Uri.parse(uri))
+        } else {
+            Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        }
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Nenhum app para abrir este contato", Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Mapa do céu com os satélites de agora e o indicador de L5. */
     private fun showCeu() {
         val box = LinearLayout(this)
@@ -873,6 +1006,19 @@ class MainActivity : Activity() {
         }
         orbita.contentDescription = "Apps escolhidos. Toque e segure para trocar"
 
+        // Tempo ligado (dado do serviço, atualizado a cada segundo)
+        if (GpsState.running) {
+            val seg = GpsState.turnoMs / 1000L
+            tempoValor.text = String.format(
+                Locale.US, "%d:%02d:%02d", seg / 3600, (seg / 60) % 60, seg % 60
+            )
+            tempoRotulo.visibility = View.VISIBLE
+            tempoValor.visibility = View.VISIBLE
+        } else {
+            tempoRotulo.visibility = View.INVISIBLE
+            tempoValor.visibility = View.INVISIBLE
+        }
+
     }
 
     /** Mostra na lista as leituras do serviço que ainda não apareceram. */
@@ -910,6 +1056,7 @@ class MainActivity : Activity() {
             val bomMs = GpsState.turnoBomMs
             val alertas = GpsState.turnoAlertas
             GpsService.marcarLigado(this, false)
+            GpsState.resumoPendente = null
             stopService(Intent(this, GpsService::class.java))
             GpsState.reset()
             showResumo(turnoMs, bomMs, alertas)
@@ -1015,6 +1162,9 @@ class MainActivity : Activity() {
         private const val TICK_MS = 100L
         private const val KEY_TERMS = "terms_ok"
         private const val KEY_ASKED_FINE = "asked_fine"
+        private const val KEY_INTRO_VISTA = "intro_vista"
+        private const val URL_PRIVACIDADE =
+            "https://github.com/Mizaelyanse/GPSDelivery/blob/main/PRIVACIDADE.md"
 
         private val TERMS = """
 1. O que o app faz
