@@ -43,8 +43,6 @@ const val ALERTA_SATELITES_MS = 10_000L
 const val ALERTA_INTERVALO_MIN_MS = 60_000L
 /** De quanto em quanto tempo o serviço confere o sinal. */
 const val VERIFICACAO_MS = 1_000L
-/** De quanto em quanto tempo a lista da tela recebe uma linha (posição mais recente). */
-const val LEITURA_MS = 250L
 
 // ===== Status da notificação fixa (ajuste aqui) =====
 /** De quanto em quanto tempo a notificação fixa é atualizada. */
@@ -80,22 +78,7 @@ class Satelite(
     val l5: Boolean
 )
 
-/** Uma leitura do GPS, guardada só na memória para a lista da tela. */
-class Leitura(
-    val timeMs: Long,
-    val fix: Boolean,
-    val lat: Double,
-    val lon: Double,
-    val accuracy: Float,
-    val used: Int,
-    val total: Int
-)
-
 object GpsState {
-    /** Leituras dos últimos 2 minutos, só na memória e apagadas ao desligar. */
-    const val MAX_LEITURAS = (120_000L / LEITURA_MS).toInt()
-    val leituras = ArrayDeque<Leitura>()
-
     @Volatile var running = false
     @Volatile var lat = 0.0
     @Volatile var lon = 0.0
@@ -118,7 +101,6 @@ object GpsState {
         lastFixMs = 0L
         satelites = emptyList()
         l5 = false
-        leituras.clear()
         turnoMs = 0L
         turnoBomMs = 0L
         turnoAlertas = 0
@@ -141,14 +123,6 @@ object GpsState {
     /** Há quanto tempo (ms) chegou a última posição; -1 se nenhuma. */
     fun idadeFixMs(): Long =
         if (lastFixMs == 0L) -1L else System.currentTimeMillis() - lastFixMs
-
-    /** Guarda a leitura atual; chamado pelo serviço, também em segundo plano. */
-    fun registrar(fresh: Boolean) {
-        leituras.addLast(
-            Leitura(System.currentTimeMillis(), fresh, lat, lon, accuracy, used, total)
-        )
-        while (leituras.size > MAX_LEITURAS) leituras.removeFirst()
-    }
 }
 
 class GpsService : Service(), LocationListener {
@@ -175,15 +149,6 @@ class GpsService : Service(), LocationListener {
         }
     }
     private var powerReceiverOn = false
-
-    /** Anota a posição mais recente para a lista da tela, também em segundo plano. */
-    private val recorder = object : Runnable {
-        override fun run() {
-            val now = SystemClock.elapsedRealtime()
-            GpsState.registrar(lastFixAt > 0 && now - lastFixAt <= ALERTA_SEM_POSICAO_MS)
-            handler.postDelayed(this, LEITURA_MS)
-        }
-    }
 
     private val checker = object : Runnable {
         override fun run() {
@@ -298,8 +263,6 @@ class GpsService : Service(), LocationListener {
         alertShowing = false
         handler.removeCallbacks(checker)
         handler.postDelayed(checker, VERIFICACAO_MS)
-        handler.removeCallbacks(recorder)
-        handler.post(recorder)
         if (!powerReceiverOn) {
             registerReceiver(
                 powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -501,7 +464,6 @@ class GpsService : Service(), LocationListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(checker)
-        handler.removeCallbacks(recorder)
         try {
             if (powerReceiverOn) unregisterReceiver(powerReceiver)
             powerReceiverOn = false

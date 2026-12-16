@@ -85,12 +85,15 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity
 sleep 8
 print tela_desligada
-# Posição do cartão de cima (abre o mapa do céu)
+# Posição do mapa dos satélites (abre a legenda)
 dump
-CARD=$(python3 "$DIR/ui.py" /tmp/ui.xml "desc=mapa do céu")
+MAPA=$(python3 "$DIR/ui.py" /tmp/ui.xml "desc=legenda")
 tap "desc=Menu" > /dev/null
 sleep 1
 print menu
+tap "texto=Dicas para melhorar o GPS" > /dev/null
+sleep 1
+print dicas
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 
@@ -109,9 +112,9 @@ for i in $(seq 1 160); do gps; sleep 0.5; done &
 adb shell input tap $BTN
 sleep 8
 print ligado anima
-adb shell input tap $CARD
+adb shell input tap $MAPA
 sleep 2
-print mapa_do_ceu anima
+print legenda_do_mapa anima
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 adb shell cmd statusbar expand-notifications

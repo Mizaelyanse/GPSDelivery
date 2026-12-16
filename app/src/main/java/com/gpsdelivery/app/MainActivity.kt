@@ -8,11 +8,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
@@ -20,7 +24,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.os.SystemClock
 import android.provider.Settings
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
@@ -42,162 +45,24 @@ import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-/** Uma linha da lista ao vivo. */
-class FeedLine(val hora: String, val coords: String, val precisao: String)
-
-/** Lista ao vivo: linhas com hora, coordenadas e precisão subindo da base. */
-class FeedView(context: Context, private val laranja: Int) : View(context) {
-
-    private class Line(val data: FeedLine, val seq: Long)
-
-    private val lines = ArrayList<Line>()
-    private val d = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rowH = 40f * d
-    /** Linhas recebidas (total) e posição da rolagem (em linhas), sempre coladas. */
-    private var total = 0L
-    private var pos = 0f
-    private var lastFrame = 0L
-    private val pad = 14f * d
-    private var textSize = 14f * d
-
-    private var corTexto = Color.rgb(40, 40, 40)
-    private var corDica = Color.rgb(150, 150, 150)
-
-    init {
-        paint.typeface = Typeface.DEFAULT
-        line.color = Color.rgb(230, 230, 230)
-        line.strokeWidth = 1f * d
-    }
-
-    /** Cores do texto, das linhas e da dica (dia ou noite). */
-    fun cores(texto: Int, linha: Int, dica: Int) {
-        corTexto = texto
-        line.color = linha
-        corDica = dica
-        invalidate()
-    }
-
-    /** Adiciona uma linha embaixo; ela sobe empurrando as outras. */
-    fun push(data: FeedLine) {
-        lines.add(Line(data, total))
-        total++
-        invalidate()
-    }
-
-    /** Coloca a rolagem em dia na hora (ao voltar para o app). */
-    fun alinhar() {
-        pos = total.toFloat()
-        invalidate()
-    }
-
-    fun clear() {
-        lines.clear()
-        total = 0L
-        pos = 0f
-        invalidate()
-    }
-
-    /** Texto no meio da lista quando ela está vazia (ex.: app desligado). */
-    var dica: String? = null
-        set(v) {
-            if (field != v) {
-                field = v
-                invalidate()
-            }
-        }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        // Ajusta o tamanho da letra para caber na largura da tela
-        val base = 14f * TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics
-        )
-        paint.textSize = base
-        val texto = paint.measureText("00:00:00.0") +
-            paint.measureText("-00.000000 -000.000000") + paint.measureText("±999 m")
-        val fixo = 2 * pad + 22f * d + 34f * d + 18f * d + 10f * d
-        val escala = ((w - fixo) / texto).coerceIn(0.6f, 1f)
-        textSize = base * escala
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val now = SystemClock.uptimeMillis()
-        val w = width.toFloat()
-        val h = height.toFloat()
-        paint.textSize = textSize
-        val iconS = 16f * d
-
-        // Sobe uma linha a cada LEITURA_MS; se estiver atrasada, acelera um pouco
-        val dt = if (lastFrame == 0L) 0L else (now - lastFrame).coerceAtMost(100L)
-        lastFrame = now
-        val behind = total - pos
-        if (behind > 0f) {
-            val step = dt.toFloat() / LEITURA_MS * maxOf(1f, behind / 3f)
-            pos = minOf(total.toFloat(), pos + step)
-        }
-
-        val iter = lines.iterator()
-        while (iter.hasNext()) {
-            val l = iter.next()
-            val top = h - (pos - l.seq) * rowH
-            if (top < -rowH) {
-                iter.remove()
-                continue
-            }
-            if (top > h) continue
-            val cy = top + rowH / 2f
-            // Some aos poucos perto do topo
-            val alpha = ((cy / (h * 0.35f)).coerceIn(0f, 1f) * 255).toInt()
-            val base = cy + textSize * 0.35f
-
-            var x = pad
-            icon.color = laranja
-            icon.alpha = alpha
-            Icones.relogio(canvas, x + iconS / 2f, cy, iconS, icon)
-            x += iconS + 6f * d
-
-            paint.color = corTexto
-            paint.alpha = alpha
-            canvas.drawText(l.data.hora, x, base, paint)
-            x += paint.measureText("00:00:00.0") + 12f * d
-
-            line.alpha = alpha
-            canvas.drawLine(x, cy - 10f * d, x, cy + 10f * d, line)
-            x += 10f * d
-
-            icon.color = Color.rgb(158, 158, 158)
-            icon.alpha = alpha
-            Icones.pino(canvas, x + iconS / 2f, cy, iconS, icon, Color.WHITE)
-            x += iconS + 6f * d
-
-            canvas.drawText(l.data.coords, x, base, paint)
-            val pw = paint.measureText(l.data.precisao)
-            canvas.drawText(l.data.precisao, w - pad - pw, base, paint)
-
-            canvas.drawLine(pad, top + rowH, w - pad, top + rowH, line)
-        }
-        if (lines.isNotEmpty()) {
-            postInvalidateOnAnimation()
-        } else {
-            dica?.let {
-                paint.color = corDica
-                paint.textSize = textSize
-                canvas.drawText(it, (w - paint.measureText(it)) / 2f, h / 2f, paint)
-            }
-        }
-    }
-}
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val clock = SimpleDateFormat("HH:mm:ss.S", Locale.US)
+    private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
     private lateinit var prefs: SharedPreferences
-    private lateinit var feed: FeedView
+    private lateinit var ceu: CeuView
+    private lateinit var veredito: TextView
+    private lateinit var linhaAoVivo: TextView
+    private var sensores: SensorManager? = null
+    private var bussola: Sensor? = null
+    /** Para onde o celular aponta (graus do norte verdadeiro), suavizado; null = sem bússola. */
+    private var rumo: Float? = null
+    /** Declinação magnética do local (norte da bússola -> norte verdadeiro). */
+    private var declinacao = 0f
     private lateinit var btn: TextView
     private lateinit var box: GradientDrawable
     private lateinit var banner: TextView
@@ -218,12 +83,11 @@ class MainActivity : Activity() {
     /** A abertura já terminou (ou foi pulada). */
     private var aberturaFeita = false
 
-    private var lastShownMs = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
-            pushNewReadings()
             syncButton()
+            syncCeu()
             // Resumo do turno desligado pela notificação
             if (aberturaFeita) {
                 GpsState.resumoPendente?.let { (t, b, a) ->
@@ -235,6 +99,12 @@ class MainActivity : Activity() {
             refreshBanner()
             // Diagnóstico a cada ~2 s (consultas ao sistema)
             if (ticks % 20 == 0) checkDiagnostico()
+            // Declinação magnética do local, a cada ~1 min (corrige a bússola)
+            if (ticks % 600 == 0 && GpsState.lastFixMs > 0) {
+                declinacao = GeomagneticField(
+                    GpsState.lat.toFloat(), GpsState.lon.toFloat(), 0f, System.currentTimeMillis()
+                ).declination
+            }
             // Dia ou noite: confere o relógio a cada ~5 s
             if (ticks % 50 == 0 && Tema.calcular() != Tema.noite) {
                 Tema.noite = !Tema.noite
@@ -359,8 +229,7 @@ class MainActivity : Activity() {
             info,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        top.contentDescription = "Dados do GPS. Toque para ver o mapa do céu"
-        top.setOnClickListener { showCeu() }
+        top.contentDescription = "Dados do GPS"
         content.addView(top)
         syncPanel()
 
@@ -395,15 +264,56 @@ class MainActivity : Activity() {
         }
         feedCard.background = feedBg
         feedCard.clipToOutline = true
-        feed = FeedView(this, ORANGE)
-        feed.contentDescription = "Leituras do GPS ao vivo"
+        // Mapa dos satélites no centro, com a análise e uma linha ao vivo embaixo
+        val ceuBox = LinearLayout(this)
+        ceuBox.orientation = LinearLayout.VERTICAL
+        ceuBox.gravity = Gravity.CENTER_HORIZONTAL
+        ceuBox.setPadding(dp(8), dp(10), dp(8), dp(10))
+        ceu = CeuView(this, ORANGE)
+        ceu.contentDescription = "Mapa dos satélites. Toque para ver a legenda"
+        ceu.setOnClickListener { showLegenda() }
+        val ceuArea = FrameLayout(this)
+        ceuArea.addView(
+            ceu,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        )
+        ceuBox.addView(
+            ceuArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+        veredito = TextView(this)
+        veredito.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        veredito.setTypeface(Typeface.DEFAULT_BOLD)
+        veredito.gravity = Gravity.CENTER
+        veredito.maxLines = 2
+        val vParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        vParams.setMargins(0, dp(6), 0, 0)
+        ceuBox.addView(veredito, vParams)
+        linhaAoVivo = TextView(this)
+        linhaAoVivo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        linhaAoVivo.gravity = Gravity.CENTER
+        linhaAoVivo.maxLines = 1
+        val lParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lParams.setMargins(0, dp(6), 0, 0)
+        ceuBox.addView(linhaAoVivo, lParams)
         feedCard.addView(
-            feed,
+            ceuBox,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+
+        // Bússola: o mapa gira com o celular (em cima = para onde o celular aponta)
+        sensores = getSystemService(SENSOR_SERVICE) as SensorManager
+        bussola = sensores?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            ?: sensores?.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
         val feedParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         feedParams.setMargins(0, dp(12), 0, 0)
         content.addView(feedCard, feedParams)
@@ -622,7 +532,8 @@ class MainActivity : Activity() {
         stats.setTextColor(Tema.textoSec)
         feedBg.setColor(Tema.cartao)
         feedBg.setStroke(dp(1), Tema.linha)
-        feed.cores(Tema.textoLista, Tema.linha, Tema.dica)
+        linhaAoVivo.setTextColor(Tema.textoLista)
+        ceu.invalidate()
         avisoBg.setColor(Tema.avisoFundo)
         avisoBg.setStroke(dp(1), Tema.avisoTexto)
         aviso.setTextColor(Tema.avisoTexto)
@@ -697,14 +608,13 @@ class MainActivity : Activity() {
         super.onResume()
         orbita.atualizar()
         ticks = 0
-        // Ao voltar, a lista é refeita com as leituras feitas em segundo plano
-        feed.clear()
-        lastShownMs = 0L
+        bussola?.let { sensores?.registerListener(ouvinteBussola, it, SensorManager.SENSOR_DELAY_UI) }
         handler.post(ticker)
     }
 
     override fun onPause() {
         handler.removeCallbacks(ticker)
+        sensores?.unregisterListener(ouvinteBussola)
         super.onPause()
     }
 
@@ -890,7 +800,148 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Menu do ⋮: céu do GPS, termos e privacidade, fale conosco e sobre. */
+    /** Atualiza o mapa, a análise do céu e a linha ao vivo. */
+    private fun syncCeu() {
+        ceu.rumo = rumo
+        ceu.invalidate()
+        if (!GpsState.running) {
+            veredito.text = if (AppsEscolhidos.corrida == null || AppsEscolhidos.navegacao == null) {
+                "Toque em ON e escolha seus 2 apps"
+            } else {
+                "Toque em ON para começar"
+            }
+            veredito.setTextColor(Tema.dica)
+            linhaAoVivo.text = ""
+            return
+        }
+        val analise = AnaliseCeu.analisar(GpsState.satelites, rumo)
+        veredito.text = analise.texto
+        veredito.setTextColor(
+            when (analise.estado) {
+                AnaliseCeu.Estado.LIVRE -> GREEN
+                AnaliseCeu.Estado.OBSTACULO -> ORANGE
+                AnaliseCeu.Estado.COBERTO -> RED
+                AnaliseCeu.Estado.PROCURANDO -> Tema.dica
+            }
+        )
+        // Uma linha só: hora da última posição, coordenadas e precisão
+        val idade = GpsState.idadeFixMs()
+        if (idade < 0 || idade > ALERTA_SEM_POSICAO_MS) {
+            linhaAoVivo.text = "Buscando sinal... ${GpsState.total} satélites vistos"
+            return
+        }
+        val sb = SpannableStringBuilder()
+        val px = (linhaAoVivo.textSize * 1.1f).toInt()
+        fun icone(tipo: Int, cor: Int) {
+            val ini = sb.length
+            sb.append("\u00A0")
+            val ic = Icones.Desenho(tipo, cor, Tema.cartao)
+            ic.setBounds(0, 0, px, px)
+            sb.setSpan(ImageSpan(ic, ImageSpan.ALIGN_BOTTOM), ini, ini + 1, 0)
+            sb.append(" ")
+        }
+        icone(Icones.RELOGIO, ORANGE)
+        sb.append(clock.format(Date(GpsState.lastFixMs))).append("   ")
+        icone(Icones.PINO, Color.rgb(158, 158, 158))
+        sb.append(String.format(Locale.US, "%.6f %.6f", GpsState.lat, GpsState.lon))
+        sb.append(String.format(Locale.US, "   ±%.0f m", GpsState.accuracy))
+        linhaAoVivo.text = sb
+    }
+
+    /** Lê a bússola e calcula para onde o celular aponta. */
+    private val ouvinteBussola = object : SensorEventListener {
+        private val m = FloatArray(9)
+        override fun onSensorChanged(e: SensorEvent) {
+            SensorManager.getRotationMatrixFromVector(m, e.values)
+            // Deitado: frente = topo do celular; em pé (suporte): frente = traseira do celular
+            val deitado = abs(m[8]) > 0.7f
+            val leste = if (deitado) m[1] else -m[2]
+            val norte = if (deitado) m[4] else -m[5]
+            if (hypot(leste, norte) < 0.1f) return
+            val h = ((Math.toDegrees(atan2(leste, norte).toDouble()).toFloat() + declinacao) + 360f) % 360f
+            // Suaviza para o mapa não tremer
+            rumo = rumo?.let { ant ->
+                val dif = ((h - ant + 540f) % 360f) - 180f
+                (ant + dif * 0.15f + 360f) % 360f
+            } ?: h
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    /** Legenda do mapa dos satélites. */
+    private fun showLegenda() {
+        if (GpsState.lastFixMs > 0) {
+            declinacao = GeomagneticField(
+                GpsState.lat.toFloat(), GpsState.lon.toFloat(), 0f, System.currentTimeMillis()
+            ).declination
+        }
+        val l5 = when {
+            !GpsState.running -> "ligue o GPS para verificar"
+            GpsState.l5 -> "sim, o celular está recebendo"
+            else -> "não detectado agora"
+        }
+        Tema.dialogo(this)
+            .setTitle("Como ler o mapa")
+            .setMessage(
+                "• O centro é em cima da sua cabeça; a borda é o horizonte.\n" +
+                    (if (bussola != null) {
+                        "• O mapa gira com o celular, como uma bússola: em cima é para onde " +
+                            "o celular aponta (Frente). O N laranja mostra o norte.\n"
+                    } else {
+                        "• Este celular não tem bússola: o norte (N) fica sempre em cima.\n"
+                    }) +
+                    "• Verde: satélite usado na posição. Cinza: visto, mas não usado.\n" +
+                    "• Bolinha maior: sinal mais forte. Anel laranja: GPS de duas " +
+                    "frequências (L5).\n" +
+                    "• G GPS · R GLONASS · E Galileo · C BeiDou\n" +
+                    "• Faixa vermelha: direção com sinal fraco, provável prédio, parede ou " +
+                    "árvore. Faixa verde: direção com sinal bom.\n\n" +
+                    "A análise é uma estimativa feita com a força real do sinal de cada " +
+                    "satélite. Suporte magnético pode atrapalhar a bússola.\n\n" +
+                    "Satélites agora: ${GpsState.total} vistos, ${GpsState.used} em uso\n" +
+                    "GPS de duas frequências (L5): $l5"
+            )
+            .setPositiveButton("FECHAR", null)
+            .show()
+    }
+
+    /** Dicas práticas para o GPS funcionar melhor. */
+    private fun showDicas() {
+        Tema.dialogo(this)
+            .setTitle("Dicas para melhorar o GPS")
+            .setMessage(
+                "1. Céu aberto\n" +
+                    "O sinal vem de satélites muito altos e é fraco. Prédios altos, túneis, " +
+                    "viadutos, garagens e árvores fechadas atrapalham. O mapa mostra de que " +
+                    "lado está o bloqueio.\n\n" +
+                    "2. Onde fica o celular\n" +
+                    "O melhor é no suporte da moto, com a tela para o céu. No bolso, na " +
+                    "mochila ou no baú o sinal piora. Capinha com metal também atrapalha.\n\n" +
+                    "3. Suporte com ímã\n" +
+                    "O ímã atrapalha a bússola (a direção da seta no mapa), não o GPS.\n\n" +
+                    "4. Economia de bateria\n" +
+                    "Pode atrasar ou desligar o GPS. Deixe desligada durante o turno e a " +
+                    "bateria do GPS Delivery como \"Sem restrição\".\n\n" +
+                    "5. Dados móveis e Wi-Fi ligados\n" +
+                    "Ajudam o celular a achar o primeiro sinal bem mais rápido, e os apps de " +
+                    "entrega usam Wi-Fi junto com o GPS.\n\n" +
+                    "6. Carregador na moto\n" +
+                    "Carregadores USB muito baratos podem gerar interferência e derrubar o " +
+                    "GPS. Se o sinal cair sempre que carrega, troque o carregador.\n\n" +
+                    "7. Perto de caminhões de carga\n" +
+                    "Alguns usam bloqueador de sinal contra roubo; o GPS pode sumir por " +
+                    "alguns segundos perto deles.\n\n" +
+                    "8. Chuva e nuvens\n" +
+                    "Quase não atrapalham o GPS.\n\n" +
+                    "O GPS Delivery não aumenta a potência do sinal: ele mantém o GPS ativo e " +
+                    "mostra o que o seu celular está recebendo."
+            )
+            .setPositiveButton("FECHAR", null)
+            .show()
+    }
+
+    /** Menu do ⋮: dicas, termos e privacidade, fale conosco e sobre. */
     private fun showMenu(anchor: View) {
         val pop = PopupMenu(
             ContextThemeWrapper(
@@ -899,13 +950,13 @@ class MainActivity : Activity() {
             ),
             anchor
         )
-        pop.menu.add(0, 1, 0, "Céu do GPS")
+        pop.menu.add(0, 1, 0, "Dicas para melhorar o GPS")
         pop.menu.add(0, 2, 1, "Termos e privacidade")
         pop.menu.add(0, 3, 2, "Fale conosco")
         pop.menu.add(0, 4, 3, "Sobre o app")
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> showCeu()
+                1 -> showDicas()
                 2 -> showTermosLeitura()
                 3 -> showContato()
                 4 -> showSobre()
@@ -976,55 +1027,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Mapa do céu com os satélites de agora e o indicador de L5. */
-    private fun showCeu() {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(20), dp(8), dp(20), 0)
-        val ceu = CeuView(this, ORANGE)
-        box.addView(
-            ceu,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        val info = TextView(this)
-        info.setTextColor(Tema.textoSec)
-        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        info.setPadding(0, dp(10), 0, 0)
-        box.addView(info)
-
-        fun atualizar() {
-            val sats = GpsState.satelites
-            val emUso = sats.count { it.emUso }
-            val l5 = when {
-                !GpsState.running -> "ligue o GPS para verificar"
-                GpsState.l5 -> "sim, o celular está recebendo"
-                else -> "não detectado agora"
-            }
-            info.text = "Satélites: ${sats.size} vistos, $emUso em uso\n" +
-                "GPS de duas frequências (L5): $l5\n\n" +
-                "Verde: usado na posição · Cinza: visto, não usado\n" +
-                "Bolinha maior = sinal mais forte · Anel laranja = L5\n" +
-                "G GPS · R GLONASS · E Galileo · C BeiDou"
-            ceu.invalidate()
-        }
-        atualizar()
-        val tick = object : Runnable {
-            override fun run() {
-                atualizar()
-                handler.postDelayed(this, 1000)
-            }
-        }
-        handler.postDelayed(tick, 1000)
-        Tema.dialogo(this)
-            .setTitle("Céu do GPS")
-            .setView(box)
-            .setPositiveButton("FECHAR", null)
-            .setOnDismissListener { handler.removeCallbacks(tick) }
-            .show()
-    }
-
     private fun showTerms() {
         Tema.dialogo(this)
             .setTitle("Termos de uso e consentimento")
@@ -1043,16 +1045,10 @@ class MainActivity : Activity() {
             box.setColor(RED)
             btn.text = "OFF"
             btn.contentDescription = "Desligar GPS"
-            feed.dica = null
         } else {
             box.setColor(GREEN)
             btn.text = "ON"
             btn.contentDescription = "Ligar GPS"
-            feed.dica = if (AppsEscolhidos.corrida == null || AppsEscolhidos.navegacao == null) {
-                "Toque em ON e escolha seus 2 apps"
-            } else {
-                "Toque em ON para começar"
-            }
         }
         orbita.contentDescription = "Apps escolhidos. Toque e segure para trocar"
 
@@ -1071,35 +1067,6 @@ class MainActivity : Activity() {
 
     }
 
-    /** Mostra na lista as leituras do serviço que ainda não apareceram. */
-    private fun pushNewReadings() {
-        if (GpsState.leituras.isEmpty()) {
-            lastShownMs = 0L
-            return
-        }
-        val primeira = lastShownMs == 0L
-        for (r in GpsState.leituras) {
-            if (r.timeMs <= lastShownMs) continue
-            feed.push(makeLine(r))
-            lastShownMs = r.timeMs
-        }
-        // Ao abrir/voltar, a lista já aparece cheia, sem esperar a rolagem
-        if (primeira) feed.alinhar()
-    }
-
-    private fun makeLine(r: Leitura): FeedLine {
-        val t = clock.format(Date(r.timeMs))
-        return if (r.fix) {
-            FeedLine(
-                t,
-                String.format(Locale.US, "%.6f %.6f", r.lat, r.lon),
-                String.format(Locale.US, "%.0f m", r.accuracy)
-            )
-        } else {
-            FeedLine(t, "aguardando sinal...", "${r.used}/${r.total} sat")
-        }
-    }
-
     private fun onToggle() {
         if (GpsState.running) {
             val turnoMs = GpsState.turnoMs
@@ -1110,7 +1077,6 @@ class MainActivity : Activity() {
             stopService(Intent(this, GpsService::class.java))
             GpsState.reset()
             showResumo(turnoMs, bomMs, alertas)
-            feed.clear()
             syncButton()
             // Ao desligar, os apps escolhidos são desconectados
             AppsEscolhidos.limpar()
@@ -1227,7 +1193,7 @@ Sua localização (latitude, longitude e precisão) e informações do sinal de 
 Somente manter o GPS estável e mostrar essas informações na tela do app.
 
 4. Armazenamento e compartilhamento
-Os dados são usados apenas no seu aparelho, em tempo real. As leituras dos últimos 2 minutos ficam apenas na memória, para a lista da tela, e são apagadas ao desligar. O resumo do turno (tempo ligado e qualidade do sinal) também é calculado só na memória e não é salvo. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
+Os dados são usados apenas no seu aparelho, em tempo real. A posição atual e os dados dos satélites ficam apenas na memória, para a tela, e são apagados ao desligar. O resumo do turno (tempo ligado e qualidade do sinal) também é calculado só na memória e não é salvo. O app não grava histórico, não envia sua localização a servidores e não a compartilha com terceiros.
 
 5. Localização com a tela bloqueada
 Enquanto estiver ligado, o app continua lendo a localização com a tela bloqueada ou com outro app aberto, por meio de um serviço em primeiro plano. Uma notificação fixa informa que ele está ativo.

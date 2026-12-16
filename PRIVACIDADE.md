@@ -21,7 +21,7 @@ O GPS Delivery mantém o GPS do aparelho ativo e atualizado enquanto o usuário 
 
 ## 4. Onde os dados ficam
 Tudo é processado **somente no aparelho, na memória**:
-- as leituras dos últimos 2 minutos, usadas na lista da tela;
+- a posição atual e os dados dos satélites, usados na tela;
 - os 2 apps escolhidos;
 - o resumo do turno (tempo ligado e qualidade do sinal).
 
