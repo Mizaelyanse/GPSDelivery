@@ -229,3 +229,95 @@ class CeuView(context: Context, private val laranja: Int) : View(context) {
         else -> ""
     }
 }
+
+/**
+ * Uma barrinha por sistema de satélites (GPS, GLONASS, Galileo, BeiDou).
+ * Cor forte = satélites em uso na posição; cor clara = satélites vistos.
+ * Vermelho: poucos em uso; amarelo: médio; verde: bastante. A barra sobe suave.
+ */
+class BarrasSistemas(context: Context) : View(context) {
+
+    companion object {
+        /** Satélites em uso para a barra ficar cheia. */
+        const val BARRA_CHEIA = 12f
+        /** A partir de quantos em uso a barra fica amarela e verde. */
+        const val AMARELO_A_PARTIR = 3
+        const val VERDE_A_PARTIR = 6
+    }
+
+    private val sistemas = intArrayOf(
+        GnssStatus.CONSTELLATION_GPS, GnssStatus.CONSTELLATION_GLONASS,
+        GnssStatus.CONSTELLATION_GALILEO, GnssStatus.CONSTELLATION_BEIDOU
+    )
+    private val nomes = arrayOf("GPS", "GLONASS", "Galileo", "BeiDou")
+    private val mostraUso = FloatArray(4)
+    private val mostraVistos = FloatArray(4)
+    private val d = resources.displayMetrics.density
+    private val nome = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * d }
+    private val numero = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 12f * d
+        isFakeBoldText = true
+        textAlign = Paint.Align.RIGHT
+    }
+    private val trilho = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barra = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val caixa = RectF()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (34f * d).toInt())
+    }
+
+    private fun cor(uso: Int) = when {
+        uso >= VERDE_A_PARTIR -> Color.rgb(0, 160, 50)
+        uso >= AMARELO_A_PARTIR -> Color.rgb(235, 170, 0)
+        else -> Color.rgb(210, 20, 20)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val sats = if (GpsState.running) GpsState.satelites else emptyList()
+        val coluna = width / 4f
+        val alturaBarra = 8f * d
+        val topoBarra = 18f * d
+        var animando = false
+        nome.color = if (Tema.noite) Color.rgb(190, 190, 190) else Color.rgb(90, 90, 90)
+        trilho.color = if (Tema.noite) Color.rgb(55, 55, 55) else Color.rgb(232, 232, 232)
+
+        for (i in 0 until 4) {
+            val uso = sats.count { it.sistema == sistemas[i] && it.emUso }
+            val vistos = sats.count { it.sistema == sistemas[i] }
+            // Anda um pouco por quadro até o valor real (a barra "sobe")
+            mostraUso[i] += (uso - mostraUso[i]) * 0.2f
+            mostraVistos[i] += (vistos - mostraVistos[i]) * 0.2f
+            if (kotlin.math.abs(uso - mostraUso[i]) > 0.02f ||
+                kotlin.math.abs(vistos - mostraVistos[i]) > 0.02f
+            ) animando = true
+
+            val x0 = i * coluna + 6f * d
+            val x1 = (i + 1) * coluna - 6f * d
+            canvas.drawText(nomes[i], x0, 12f * d, nome)
+            val c = cor(uso)
+            numero.color = if (GpsState.running) c else nome.color
+            canvas.drawText(if (GpsState.running) "$uso" else "–", x1, 12f * d, numero)
+
+            val raio = alturaBarra / 2f
+            caixa.set(x0, topoBarra, x1, topoBarra + alturaBarra)
+            canvas.drawRoundRect(caixa, raio, raio, trilho)
+            val largura = x1 - x0
+            // Vistos: cor clara
+            val wv = largura * (mostraVistos[i] / BARRA_CHEIA).coerceIn(0f, 1f)
+            if (wv > 1f) {
+                barra.color = Color.argb(70, Color.red(c), Color.green(c), Color.blue(c))
+                caixa.set(x0, topoBarra, x0 + maxOf(wv, alturaBarra), topoBarra + alturaBarra)
+                canvas.drawRoundRect(caixa, raio, raio, barra)
+            }
+            // Em uso: cor forte
+            val wu = largura * (mostraUso[i] / BARRA_CHEIA).coerceIn(0f, 1f)
+            if (wu > 1f) {
+                barra.color = c
+                caixa.set(x0, topoBarra, x0 + maxOf(wu, alturaBarra), topoBarra + alturaBarra)
+                canvas.drawRoundRect(caixa, raio, raio, barra)
+            }
+        }
+        if (animando) postInvalidateOnAnimation()
+    }
+}

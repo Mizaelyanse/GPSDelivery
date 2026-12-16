@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
     private lateinit var prefs: SharedPreferences
     private lateinit var ceu: CeuView
+    private lateinit var barras: BarrasSistemas
     private lateinit var veredito: TextView
     private lateinit var linhaAoVivo: TextView
     private var sensores: SensorManager? = null
@@ -283,6 +284,14 @@ class MainActivity : Activity() {
         ceuBox.addView(
             ceuArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
+        // Uma barrinha por sistema de satélites
+        barras = BarrasSistemas(this)
+        barras.contentDescription = "Satélites em uso por sistema"
+        val bParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        bParams.setMargins(0, dp(8), 0, 0)
+        ceuBox.addView(barras, bParams)
         veredito = TextView(this)
         veredito.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         veredito.setTypeface(Typeface.DEFAULT_BOLD)
@@ -804,6 +813,7 @@ class MainActivity : Activity() {
     private fun syncCeu() {
         ceu.rumo = rumo
         ceu.invalidate()
+        barras.invalidate()
         if (!GpsState.running) {
             veredito.text = if (AppsEscolhidos.corrida == null || AppsEscolhidos.navegacao == null) {
                 "Toque em ON e escolha seus 2 apps"
@@ -895,6 +905,8 @@ class MainActivity : Activity() {
                     "• Bolinha maior: sinal mais forte. Anel laranja: GPS de duas " +
                     "frequências (L5).\n" +
                     "• G GPS · R GLONASS · E Galileo · C BeiDou\n" +
+                    "• Barrinhas: satélites de cada sistema em uso (cor forte) e vistos " +
+                    "(cor clara). Vermelho: 0 a 2 em uso; amarelo: 3 a 5; verde: 6 ou mais.\n" +
                     "• Faixa vermelha: direção com sinal fraco, provável prédio, parede ou " +
                     "árvore. Faixa verde: direção com sinal bom.\n\n" +
                     "A análise é uma estimativa feita com a força real do sinal de cada " +
