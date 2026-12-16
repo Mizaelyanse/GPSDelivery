@@ -496,7 +496,7 @@ class MainActivity : Activity() {
 
         // Abertura: com o GPS já ligado, pula tudo; na 1ª vez, Blvck Bloc + laranja (6 s);
         // nas outras, só a laranja (3 s)
-        if (GpsState.running) {
+        if (GpsState.running || savedInstanceState != null) {
             intro.visibility = View.GONE
             splash.visibility = View.GONE
             fimDaAbertura()
@@ -542,6 +542,7 @@ class MainActivity : Activity() {
 
     /** Depois da abertura: termos, aviso de app fechado ou resumo pendente. */
     private fun fimDaAbertura() {
+        if (isFinishing || isDestroyed) return
         aberturaFeita = true
         setLightBars(!Tema.noite)
         if (!prefs.getBoolean(KEY_TERMS, false)) {
@@ -614,6 +615,12 @@ class MainActivity : Activity() {
         handler.removeCallbacks(ticker)
         sensores?.unregisterListener(ouvinteBussola)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        // Cancela a abertura pendente: fechar o app durante a abertura não pode travar
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     private fun statsText(used: String, precision: String): CharSequence {
