@@ -50,6 +50,7 @@ class CeuView(context: Context, private val laranja: Int) : View(context) {
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(width, height) / 2f - 18f * d
+        linha.color = if (Tema.noite) Color.rgb(80, 80, 80) else Color.rgb(220, 220, 220)
 
         // Anéis: horizonte, 30° e 60° de altura
         canvas.drawCircle(cx, cy, r, linha)

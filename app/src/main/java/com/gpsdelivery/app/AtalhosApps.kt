@@ -1,7 +1,6 @@
 package com.gpsdelivery.app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -93,15 +92,16 @@ object EscolhaApp {
                     try { pm.getApplicationIcon(app.pacote) } catch (e: Exception) { null }
                 )
                 txt.text = app.nome
+                txt.setTextColor(Tema.texto)
                 return linha
             }
         }
         val cabecalho = TextView(activity)
         cabecalho.text = "$pergunta\n$exemplos"
-        cabecalho.setTextColor(Color.BLACK)
+        cabecalho.setTextColor(Tema.texto)
         cabecalho.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         cabecalho.setPadding(dp(20), dp(18), dp(20), dp(8))
-        AlertDialog.Builder(activity)
+        Tema.dialogo(activity)
             .setCustomTitle(cabecalho)
             .setAdapter(adapter) { _, which -> escolhido(apps[which].pacote) }
             .setNegativeButton("CANCELAR", null)

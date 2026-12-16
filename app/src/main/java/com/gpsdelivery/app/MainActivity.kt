@@ -26,6 +26,7 @@ import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.style.ImageSpan
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -63,10 +64,21 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
     private val pad = 14f * d
     private var textSize = 14f * d
 
+    private var corTexto = Color.rgb(40, 40, 40)
+    private var corDica = Color.rgb(150, 150, 150)
+
     init {
         paint.typeface = Typeface.DEFAULT
         line.color = Color.rgb(230, 230, 230)
         line.strokeWidth = 1f * d
+    }
+
+    /** Cores do texto, das linhas e da dica (dia ou noite). */
+    fun cores(texto: Int, linha: Int, dica: Int) {
+        corTexto = texto
+        line.color = linha
+        corDica = dica
+        invalidate()
     }
 
     /** Adiciona uma linha embaixo; ela sobe empurrando as outras. */
@@ -148,7 +160,7 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
             Icones.relogio(canvas, x + iconS / 2f, cy, iconS, icon)
             x += iconS + 6f * d
 
-            paint.color = Color.rgb(40, 40, 40)
+            paint.color = corTexto
             paint.alpha = alpha
             canvas.drawText(l.data.hora, x, base, paint)
             x += paint.measureText("00:00:00.0") + 12f * d
@@ -172,7 +184,7 @@ class FeedView(context: Context, private val laranja: Int) : View(context) {
             postInvalidateOnAnimation()
         } else {
             dica?.let {
-                paint.color = Color.rgb(150, 150, 150)
+                paint.color = corDica
                 paint.textSize = textSize
                 canvas.drawText(it, (w - paint.measureText(it)) / 2f, h / 2f, paint)
             }
@@ -197,6 +209,10 @@ class MainActivity : Activity() {
     private var ticks = 0
     private lateinit var stats: TextView
     private lateinit var orbita: OrbitaApps
+    private lateinit var root: FrameLayout
+    private lateinit var topBg: GradientDrawable
+    private lateinit var feedBg: GradientDrawable
+    private lateinit var avisoBg: GradientDrawable
     private lateinit var tempoRotulo: TextView
     private lateinit var tempoValor: TextView
     /** A abertura já terminou (ou foi pulada). */
@@ -218,7 +234,13 @@ class MainActivity : Activity() {
             syncPanel()
             refreshBanner()
             // Diagnóstico a cada ~2 s (consultas ao sistema)
-            if (ticks++ % 20 == 0) checkDiagnostico()
+            if (ticks % 20 == 0) checkDiagnostico()
+            // Dia ou noite: confere o relógio a cada ~5 s
+            if (ticks % 50 == 0 && Tema.calcular() != Tema.noite) {
+                Tema.noite = !Tema.noite
+                aplicarTema()
+            }
+            ticks++
             handler.postDelayed(this, TICK_MS)
         }
     }
@@ -236,8 +258,9 @@ class MainActivity : Activity() {
 
         // Barras na cor da abertura; ficam brancas quando ela some
         enableEdgeToEdge()
+        Tema.noite = Tema.calcular()
 
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
         root.setBackgroundColor(Color.WHITE)
 
         val content = LinearLayout(this)
@@ -256,12 +279,13 @@ class MainActivity : Activity() {
         top.orientation = LinearLayout.HORIZONTAL
         top.gravity = Gravity.CENTER_VERTICAL
         top.setPadding(dp(12), dp(12), dp(12), dp(12))
-        top.background = GradientDrawable().apply {
+        topBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(14).toFloat()
             setColor(Color.WHITE)
             setStroke(dp(2), ORANGE)
         }
+        top.background = topBg
 
         val logo = ImageView(this)
         logo.setImageResource(R.drawable.logo_inicio)
@@ -346,12 +370,13 @@ class MainActivity : Activity() {
         aviso.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         aviso.setTypeface(Typeface.DEFAULT_BOLD)
         aviso.setPadding(dp(12), dp(10), dp(12), dp(10))
-        aviso.background = GradientDrawable().apply {
+        avisoBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(10).toFloat()
             setColor(Color.rgb(253, 236, 234))
             setStroke(dp(1), RED)
         }
+        aviso.background = avisoBg
         aviso.visibility = View.GONE
         aviso.setOnClickListener { avisoAcao?.invoke() }
         val avisoParams = LinearLayout.LayoutParams(
@@ -362,12 +387,13 @@ class MainActivity : Activity() {
 
         // ===== Lista ao vivo no centro =====
         val feedCard = FrameLayout(this)
-        feedCard.background = GradientDrawable().apply {
+        feedBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(12).toFloat()
             setColor(Color.WHITE)
             setStroke(dp(1), Color.rgb(230, 230, 230))
         }
+        feedCard.background = feedBg
         feedCard.clipToOutline = true
         feed = FeedView(this, ORANGE)
         feed.contentDescription = "Leituras do GPS ao vivo"
@@ -557,6 +583,7 @@ class MainActivity : Activity() {
 
         setContentView(root)
         setLightBars(false)
+        aplicarTema()
 
         // Abertura: com o GPS já ligado, pula tudo; na 1ª vez, Blvck Bloc + laranja (6 s);
         // nas outras, só a laranja (3 s)
@@ -586,10 +613,27 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Aplica as cores do dia ou da noite em toda a tela. */
+    private fun aplicarTema() {
+        root.setBackgroundColor(Tema.fundo)
+        gate.setBackgroundColor(Tema.fundo)
+        topBg.setColor(Tema.cartao)
+        title.setTextColor(Tema.texto)
+        stats.setTextColor(Tema.textoSec)
+        feedBg.setColor(Tema.cartao)
+        feedBg.setStroke(dp(1), Tema.linha)
+        feed.cores(Tema.textoLista, Tema.linha, Tema.dica)
+        avisoBg.setColor(Tema.avisoFundo)
+        avisoBg.setStroke(dp(1), Tema.avisoTexto)
+        aviso.setTextColor(Tema.avisoTexto)
+        tempoValor.setTextColor(Tema.texto)
+        if (aberturaFeita) setLightBars(!Tema.noite)
+    }
+
     /** Depois da abertura: termos, aviso de app fechado ou resumo pendente. */
     private fun fimDaAbertura() {
         aberturaFeita = true
-        setLightBars(true)
+        setLightBars(!Tema.noite)
         if (!prefs.getBoolean(KEY_TERMS, false)) {
             showTerms()
         } else if (GpsService.estavaLigado(this) && !GpsState.running) {
@@ -774,7 +818,7 @@ class MainActivity : Activity() {
         val min = turnoMs / 60_000L
         val tempo = if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
         val pct = (bomMs * 100 / turnoMs).coerceIn(0L, 100L)
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("Resumo do turno")
             .setMessage(
                 "Tempo ligado: $tempo\n" +
@@ -815,7 +859,7 @@ class MainActivity : Activity() {
     /** O GPS estava ligado e o celular fechou o app: avisa e oferece o ajuste da bateria. */
     private fun showFechado() {
         GpsService.marcarLigado(this, false)
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("O GPS Delivery foi fechado")
             .setMessage(
                 "Ele estava ligado, mas foi fechado, provavelmente pelo próprio celular " +
@@ -848,7 +892,13 @@ class MainActivity : Activity() {
 
     /** Menu do ⋮: céu do GPS, termos e privacidade, fale conosco e sobre. */
     private fun showMenu(anchor: View) {
-        val pop = PopupMenu(this, anchor)
+        val pop = PopupMenu(
+            ContextThemeWrapper(
+                this,
+                if (Tema.noite) android.R.style.Theme_Material else android.R.style.Theme_Material_Light
+            ),
+            anchor
+        )
         pop.menu.add(0, 1, 0, "Céu do GPS")
         pop.menu.add(0, 2, 1, "Termos e privacidade")
         pop.menu.add(0, 3, 2, "Fale conosco")
@@ -867,7 +917,7 @@ class MainActivity : Activity() {
 
     /** Termos para reler a qualquer momento (e o link da política completa). */
     private fun showTermosLeitura() {
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("Termos de uso e privacidade")
             .setMessage(TERMS.substringBefore("\n\nAo tocar em ACEITAR"))
             .setPositiveButton("FECHAR", null)
@@ -882,7 +932,7 @@ class MainActivity : Activity() {
             "Instagram: @blvckbloc",
             "E-mail: blvckbloc@outlook.com"
         )
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("Fale conosco")
             .setItems(opcoes) { _, i ->
                 when (i) {
@@ -899,7 +949,7 @@ class MainActivity : Activity() {
         val info = packageManager.getPackageInfo(packageName, 0)
         @Suppress("DEPRECATION")
         val codigo = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("GPS Delivery")
             .setMessage(
                 "Versão ${info.versionName} ($codigo)\n\n" +
@@ -939,7 +989,7 @@ class MainActivity : Activity() {
             )
         )
         val info = TextView(this)
-        info.setTextColor(Color.rgb(60, 60, 60))
+        info.setTextColor(Tema.textoSec)
         info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         info.setPadding(0, dp(10), 0, 0)
         box.addView(info)
@@ -967,7 +1017,7 @@ class MainActivity : Activity() {
             }
         }
         handler.postDelayed(tick, 1000)
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("Céu do GPS")
             .setView(box)
             .setPositiveButton("FECHAR", null)
@@ -976,7 +1026,7 @@ class MainActivity : Activity() {
     }
 
     private fun showTerms() {
-        AlertDialog.Builder(this)
+        Tema.dialogo(this)
             .setTitle("Termos de uso e consentimento")
             .setMessage(TERMS)
             .setCancelable(false)

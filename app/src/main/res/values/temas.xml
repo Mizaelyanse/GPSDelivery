@@ -9,4 +9,12 @@
         <!-- Fundo preto enquanto o app abre, emendando com a abertura da Blvck Bloc -->
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+
+    <!-- Janelas: claras de dia, escuras à noite (modo noturno), sempre com laranja -->
+    <style name="Dialogo.Claro" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/laranja_marca</item>
+    </style>
+    <style name="Dialogo.Escuro" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/laranja_marca</item>
+    </style>
 </resources>
