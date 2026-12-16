@@ -75,7 +75,7 @@ Importante: o GPS Delivery não aumenta a potência do sinal de GPS e não garan
 3. ~~Imagens da loja~~ (feito, pasta `loja/`):
    - Ícone 512×512: `app/src/main/res/drawable-nodpi/icone_play_store_512_laranja.png`
    - Destaque 1024×500: `loja/destaque_1024x500.png`
-   - Prints do celular: `loja/print_1.png`, `print_2.png`, `print_3.png` — **desatualizados** (sem o menu, o tempo ligado e o céu do GPS) e feitos no celular virtual. Refazer com prints do seu celular: tela ligada, Céu do GPS e resumo do turno; eu remonto com `scripts/imagens_loja.py`.
+   - Prints do celular: `loja/print_1.png`, `print_2.png`, `print_3.png` — tela atual (mapa, dicas e resumo), feitos no celular virtual (mostra "sdk_gphone64" e 0 satélites). O ideal é refazer com prints do seu celular: tela ligada, Dicas e resumo do turno; eu remonto com `scripts/imagens_loja.py`.
 4. ~~Criar os 4 secrets da chave no GitHub~~ (feito). Rodar "Versão da loja (AAB)" de novo logo antes de enviar, para o AAB ter a versão mais nova do app.
 5. Pedir o número **D-U-N-S** da empresa (gratuito, Dun & Bradstreet; leva alguns dias).
 6. Criar a conta de **empresa** no Play Console (US$ 25) com a Blvck Bloc Inova Simples (CNPJ 70.653.829/0001-79) e o perfil de pagamentos (necessário para app pago). Conta de empresa não precisa do teste fechado de 12 pessoas por 14 dias.
