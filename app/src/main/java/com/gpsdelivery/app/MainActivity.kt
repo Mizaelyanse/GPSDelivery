@@ -383,7 +383,13 @@ class MainActivity : Activity() {
         termoBox.addView(termoTextos)
         termoBox.contentDescription = "Temperatura do celular"
         linhaBotao.addView(termoBox, LinearLayout.LayoutParams(dp(118), dp(92)))
-        bottom.addView(linhaBotao)
+        // Largura pelo conteúdo (sem isso a linha encolhe para a largura do "tempo ligado")
+        bottom.addView(
+            linhaBotao,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         val tempoBox = LinearLayout(this)
         tempoBox.orientation = LinearLayout.HORIZONTAL
         tempoBox.gravity = Gravity.CENTER_VERTICAL
