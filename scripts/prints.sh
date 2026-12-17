@@ -133,5 +133,8 @@ adb shell input keyevent KEYCODE_BACK
 sleep 1
 print desligado
 adb shell dumpsys battery reset
+# Erros do app (travamentos), para conferir
+adb logcat -d -b crash > "$OUT/erros.txt" 2>/dev/null
+adb logcat -d AndroidRuntime:E '*:S' >> "$OUT/erros.txt" 2>/dev/null
 wait
 ls -l "$OUT"

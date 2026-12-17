@@ -76,6 +76,7 @@ jobs:
             echo
             echo "Versão: \`${GITHUB_SHA::7}\` (ramo ${GITHUB_REF_NAME}) — $(date -u '+%d/%m/%Y %H:%M') UTC"
             echo
+            if [ -s erros.txt ]; then echo "Erros do app: [erros.txt](erros.txt)"; echo; fi
             for f in *.png; do
               echo "### ${f%.png}"
               echo "<img src=\"$f\" width=\"300\">"
