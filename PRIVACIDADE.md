@@ -17,6 +17,7 @@ O GPS Delivery mantém o GPS do aparelho ativo e atualizado enquanto o usuário 
 ## 3. Dados que o app usa
 - **Localização precisa** (latitude, longitude e precisão) e dados do sinal de GPS (número de satélites).
 - **Modelo do aparelho**, apenas para exibir na tela.
+- **Bússola do celular** (para o mapa girar) e **temperatura da bateria** (para o termômetro e o aviso de aquecimento), lidas na hora e não guardadas.
 
 ## 4. Onde os dados ficam
 Tudo é processado **somente no aparelho, na memória**:

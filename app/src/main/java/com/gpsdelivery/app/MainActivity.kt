@@ -78,6 +78,9 @@ class MainActivity : Activity() {
     private lateinit var topBg: GradientDrawable
     private lateinit var feedBg: GradientDrawable
     private lateinit var avisoBg: GradientDrawable
+    private lateinit var termometro: Termometro
+    private lateinit var tempValor: TextView
+    private lateinit var tempRotulo: TextView
     private lateinit var tempoRotulo: TextView
     private lateinit var tempoValor: TextView
     /** A abertura já terminou (ou foi pulada). */
@@ -98,7 +101,10 @@ class MainActivity : Activity() {
             syncPanel()
             refreshBanner()
             // Diagnóstico a cada ~2 s (consultas ao sistema)
-            if (ticks % 20 == 0) checkDiagnostico()
+            if (ticks % 20 == 0) {
+                checkDiagnostico()
+                syncTemperatura()
+            }
             // Declinação magnética do local, a cada ~1 min (corrige a bússola)
             if (ticks % 600 == 0 && GpsState.lastFixMs > 0) {
                 declinacao = GeomagneticField(
@@ -350,7 +356,34 @@ class MainActivity : Activity() {
         val bottom = LinearLayout(this)
         bottom.orientation = LinearLayout.VERTICAL
         bottom.gravity = Gravity.CENTER_HORIZONTAL
-        bottom.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
+        // Linha: espaço | botão | termômetro com a temperatura (botão fica no centro)
+        val linhaBotao = LinearLayout(this)
+        linhaBotao.orientation = LinearLayout.HORIZONTAL
+        linhaBotao.gravity = Gravity.CENTER_VERTICAL
+        linhaBotao.addView(View(this), LinearLayout.LayoutParams(dp(96), dp(92)))
+        linhaBotao.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
+        val termoBox = LinearLayout(this)
+        termoBox.orientation = LinearLayout.HORIZONTAL
+        termoBox.gravity = Gravity.CENTER_VERTICAL
+        termoBox.setPadding(dp(18), 0, 0, 0)
+        termometro = Termometro(this)
+        termoBox.addView(termometro, LinearLayout.LayoutParams(dp(20), dp(72)))
+        val termoTextos = LinearLayout(this)
+        termoTextos.orientation = LinearLayout.VERTICAL
+        termoTextos.setPadding(dp(6), 0, 0, 0)
+        tempValor = TextView(this)
+        tempValor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        tempValor.setTypeface(Typeface.DEFAULT_BOLD)
+        termoTextos.addView(tempValor)
+        tempRotulo = TextView(this)
+        tempRotulo.text = "celular"
+        tempRotulo.setTextColor(Color.rgb(140, 140, 140))
+        tempRotulo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        termoTextos.addView(tempRotulo)
+        termoBox.addView(termoTextos)
+        termoBox.contentDescription = "Temperatura do celular"
+        linhaBotao.addView(termoBox, LinearLayout.LayoutParams(dp(96), dp(92)))
+        bottom.addView(linhaBotao)
         val tempoBox = LinearLayout(this)
         tempoBox.orientation = LinearLayout.HORIZONTAL
         tempoBox.gravity = Gravity.CENTER_VERTICAL
@@ -700,6 +733,24 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Termômetro: temperatura da bateria, com a cor do nível (verde, amarelo, vermelho). */
+    private fun syncTemperatura() {
+        val t = Calor.tempBateria(this)
+        termometro.temp = t
+        if (t < 0f) {
+            tempValor.text = "-- °C"
+            tempValor.setTextColor(Tema.dica)
+        } else {
+            tempValor.text = String.format(Locale.US, "%.0f °C", t)
+            tempValor.setTextColor(Calor.cor(t))
+        }
+        tempRotulo.text = when {
+            t >= Calor.TEMP_QUENTE || Calor.sistemaQuente(this) -> "quente!"
+            t >= Calor.TEMP_ATENCAO -> "morno"
+            else -> "celular"
+        }
+    }
+
     /** Mostra o primeiro problema do celular que atrapalha o GPS, com o atalho para corrigir. */
     private fun checkDiagnostico() {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -1013,6 +1064,10 @@ class MainActivity : Activity() {
                     "alguns segundos perto deles.\n\n" +
                     "8. Chuva e nuvens\n" +
                     "Quase não atrapalham o GPS.\n\n" +
+                    "9. Calor\n" +
+                    "Celular quente fica lento, pode parar de carregar e atrasar o GPS. " +
+                    "Evite sol direto na tela, capa grossa e carregar no sol. O termômetro " +
+                    "ao lado do botão mostra a temperatura e o app avisa quando esquentar.\n\n" +
                     "O GPS Delivery não aumenta a potência do sinal: ele mantém o GPS ativo e " +
                     "mostra o que o seu celular está recebendo."
             )
@@ -1248,7 +1303,8 @@ class MainActivity : Activity() {
                 "• Detecção de obstáculo provável e de local coberto\n" +
                 "• Barrinhas por sistema: GPS, GLONASS, Galileo e BeiDou\n" +
                 "• Dicas para melhorar o GPS no menu\n" +
-                "• Modo noturno automático e tempo ligado"
+                "• Modo noturno automático e tempo ligado\n" +
+                "• Termômetro do celular e aviso quando ele esquentar"
         private const val URL_PRIVACIDADE =
             "https://github.com/Mizaelyanse/GPSDelivery/blob/main/PRIVACIDADE.md"
 
@@ -1257,7 +1313,7 @@ class MainActivity : Activity() {
 O GPS Delivery mantém o GPS do seu aparelho ativo e atualizado enquanto estiver ligado, para ajudar a manter o sinal estável.
 
 2. Dados utilizados
-Sua localização (latitude, longitude e precisão) e informações do sinal de GPS, como o número de satélites. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado.
+Sua localização (latitude, longitude e precisão), informações do sinal de GPS, como o número de satélites, a direção para onde o celular aponta (bússola) e a temperatura da bateria. O modelo do seu aparelho é exibido apenas na sua tela e não é coletado.
 
 3. Finalidade
 Somente manter o GPS estável e mostrar essas informações na tela do app.

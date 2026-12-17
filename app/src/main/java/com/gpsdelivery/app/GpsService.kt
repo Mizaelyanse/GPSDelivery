@@ -138,6 +138,8 @@ class GpsService : Service(), LocationListener {
     private var lowSatsSince = 0L
     private var lastCheckAt = 0L
     private var lastWakeRenew = 0L
+    private var lastCalorAt = 0L
+    private var calorAvisado = false
     private var alertShowing = false
     private var lastAlertAt = 0L
     private var lastStatusAt = 0L
@@ -154,6 +156,10 @@ class GpsService : Service(), LocationListener {
         override fun run() {
             checkSignal()
             val now = SystemClock.elapsedRealtime()
+            if (now - lastCalorAt >= CALOR_MS) {
+                lastCalorAt = now
+                checkCalor()
+            }
             if (now - lastStatusAt >= STATUS_MS) {
                 lastStatusAt = now
                 updateStatus()
@@ -227,7 +233,7 @@ class GpsService : Service(), LocationListener {
                 CHANNEL_ALERT, "Alerta de GPS fraco", NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Avisa quando o GPS fica sem posição, impreciso, com poucos " +
-                    "satélites ou com a economia de bateria ligada"
+                    "satélites, com a economia de bateria ligada ou o celular quente"
             }
         )
         val notification = buildStatus("Aguardando sinal...")
@@ -422,6 +428,41 @@ class GpsService : Service(), LocationListener {
         }
     }
 
+    /** Avisa (no topo da tela) quando o celular esquenta; some quando esfria. */
+    private fun checkCalor() {
+        val t = Calor.tempBateria(this)
+        val sistema = Calor.sistemaQuente(this)
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!calorAvisado && (t >= Calor.TEMP_QUENTE || sistema)) {
+            calorAvisado = true
+            val titulo = if (t > 0f) {
+                String.format(Locale.US, "Celular esquentando (%.0f °C)", t)
+            } else {
+                "Celular esquentando"
+            }
+            val texto = "Tire do sol direto e evite carregar ou usar capa grossa agora. " +
+                "Quente, o celular fica lento e pode atrasar o GPS."
+            val pi = PendingIntent.getActivity(
+                this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = Notification.Builder(this, CHANNEL_ALERT)
+                .setContentTitle(titulo)
+                .setContentText(texto)
+                .setStyle(Notification.BigTextStyle().bigText(texto))
+                .setSmallIcon(R.drawable.ic_alerta)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            try {
+                nm.notify(ID_CALOR, n)
+            } catch (e: Exception) {
+            }
+        } else if (calorAvisado && t in 0f..Calor.TEMP_ALIVIO && !sistema) {
+            calorAvisado = false
+            nm.cancel(ID_CALOR)
+        }
+    }
+
     private fun showAlert(title: String, text: String) {
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
@@ -448,6 +489,7 @@ class GpsService : Service(), LocationListener {
             powerReceiverOn = false
             getSystemService(NotificationManager::class.java).cancel(ID_BATTERY)
             getSystemService(NotificationManager::class.java).cancel(ID_LOCAL)
+            getSystemService(NotificationManager::class.java).cancel(ID_CALOR)
         } catch (e: Exception) {
         }
         try {
@@ -521,5 +563,8 @@ class GpsService : Service(), LocationListener {
         private const val ID_ALERT = 2
         private const val ID_BATTERY = 3
         private const val ID_LOCAL = 4
+        private const val ID_CALOR = 5
+        /** De quanto em quanto tempo confere a temperatura do celular. */
+        private const val CALOR_MS = 5_000L
     }
 }

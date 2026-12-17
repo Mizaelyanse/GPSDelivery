@@ -26,6 +26,7 @@ O que você vê na tela, com dados reais do seu celular:
 Feito para o dia a dia na rua:
 • Desligue pela própria notificação, sem abrir o app
 • Modo noturno automático, das 18h às 6h, para não ofuscar à noite
+• Termômetro do celular, do verde ao vermelho, com aviso quando ele esquentar no sol
 • Vibração ao ligar e desligar
 
 Avisos que ajudam no dia a dia:

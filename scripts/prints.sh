@@ -107,6 +107,10 @@ sleep 2
 print legenda_do_mapa anima
 adb shell input keyevent KEYCODE_BACK
 sleep 1
+# Simula o celular esquentando (bateria a 45 °C) para mostrar o termômetro e o aviso
+adb shell dumpsys battery set temp 450
+sleep 7
+print celular_quente anima
 adb shell cmd statusbar expand-notifications
 sleep 2
 print notificacoes anima
@@ -128,5 +132,6 @@ print resumo_do_turno
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 print desligado
+adb shell dumpsys battery reset
 wait
 ls -l "$OUT"
