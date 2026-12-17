@@ -79,6 +79,7 @@ class MainActivity : Activity() {
     private lateinit var feedBg: GradientDrawable
     private lateinit var avisoBg: GradientDrawable
     private lateinit var termometro: Termometro
+    private lateinit var termoCaixa: View
     private lateinit var tempValor: TextView
     private lateinit var tempRotulo: TextView
     private lateinit var tempoRotulo: TextView
@@ -360,12 +361,12 @@ class MainActivity : Activity() {
         val linhaBotao = LinearLayout(this)
         linhaBotao.orientation = LinearLayout.HORIZONTAL
         linhaBotao.gravity = Gravity.CENTER_VERTICAL
-        linhaBotao.addView(View(this), LinearLayout.LayoutParams(dp(118), dp(92)))
+        linhaBotao.addView(View(this), LinearLayout.LayoutParams(dp(108), dp(92)))
         linhaBotao.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
         val termoBox = LinearLayout(this)
         termoBox.orientation = LinearLayout.HORIZONTAL
         termoBox.gravity = Gravity.CENTER_VERTICAL
-        termoBox.setPadding(dp(38), 0, 0, 0)
+        termoBox.setPadding(dp(30), 0, 0, 0)
         termometro = Termometro(this)
         termoBox.addView(termometro, LinearLayout.LayoutParams(dp(20), dp(72)))
         val termoTextos = LinearLayout(this)
@@ -381,8 +382,8 @@ class MainActivity : Activity() {
         tempRotulo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         termoTextos.addView(tempRotulo)
         termoBox.addView(termoTextos)
-        termoBox.contentDescription = "Temperatura do celular"
-        linhaBotao.addView(termoBox, LinearLayout.LayoutParams(dp(118), dp(92)))
+        termoCaixa = termoBox
+        linhaBotao.addView(termoBox, LinearLayout.LayoutParams(dp(108), dp(92)))
         // Largura pelo conteúdo (sem isso a linha encolhe para a largura do "tempo ligado")
         bottom.addView(
             linhaBotao,
@@ -750,6 +751,9 @@ class MainActivity : Activity() {
             tempValor.text = String.format(Locale.US, "%.0f °C", t)
             tempValor.setTextColor(Calor.cor(t))
         }
+        // Leitor de tela fala a temperatura
+        termoCaixa.contentDescription = if (t < 0f) "Temperatura do celular desconhecida"
+        else String.format(Locale.US, "Temperatura do celular: %.0f graus", t)
         tempRotulo.text = when {
             t >= Calor.TEMP_QUENTE || Calor.sistemaQuente(this) -> "quente!"
             t >= Calor.TEMP_ATENCAO -> "morno"
