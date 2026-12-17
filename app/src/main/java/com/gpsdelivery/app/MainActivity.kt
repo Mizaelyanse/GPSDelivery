@@ -360,12 +360,12 @@ class MainActivity : Activity() {
         val linhaBotao = LinearLayout(this)
         linhaBotao.orientation = LinearLayout.HORIZONTAL
         linhaBotao.gravity = Gravity.CENTER_VERTICAL
-        linhaBotao.addView(View(this), LinearLayout.LayoutParams(dp(96), dp(92)))
+        linhaBotao.addView(View(this), LinearLayout.LayoutParams(dp(118), dp(92)))
         linhaBotao.addView(btn, LinearLayout.LayoutParams(dp(92), dp(92)))
         val termoBox = LinearLayout(this)
         termoBox.orientation = LinearLayout.HORIZONTAL
         termoBox.gravity = Gravity.CENTER_VERTICAL
-        termoBox.setPadding(dp(18), 0, 0, 0)
+        termoBox.setPadding(dp(38), 0, 0, 0)
         termometro = Termometro(this)
         termoBox.addView(termometro, LinearLayout.LayoutParams(dp(20), dp(72)))
         val termoTextos = LinearLayout(this)
@@ -382,7 +382,7 @@ class MainActivity : Activity() {
         termoTextos.addView(tempRotulo)
         termoBox.addView(termoTextos)
         termoBox.contentDescription = "Temperatura do celular"
-        linhaBotao.addView(termoBox, LinearLayout.LayoutParams(dp(96), dp(92)))
+        linhaBotao.addView(termoBox, LinearLayout.LayoutParams(dp(118), dp(92)))
         bottom.addView(linhaBotao)
         val tempoBox = LinearLayout(this)
         tempoBox.orientation = LinearLayout.HORIZONTAL
