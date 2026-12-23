@@ -1,5 +1,8 @@
 # Auditoria SYNCRONAG — dezembro/2026
 
+> **Situação em 23/12/2026: correções aplicadas.** App **v62**, painel web e banco atualizados. Testes:
+> 53 automáticos, 22 de segurança no servidor real e o fluxo completo do painel. Detalhes em "Correções aplicadas", no fim.
+
 Escopo:
 - **Segurança:** banco (regras de acesso), função do servidor, app Android, painel web e página do cliente.
 - **Bugs de lógica:** sincronização, datas e fluxos.
@@ -209,3 +212,40 @@ Correção: uma linha, ou nenhuma.
 3. **Junto com a mudança de e-mails internos:** S2 e S7.
 4. **Antes de clientes grandes:** B2, B3 e E1 (banco local e controle de versão das OS).
 5. **Com o D-U-N-S e o Supabase Pro:** os itens já conhecidos.
+
+
+---
+
+## Correções aplicadas (23/12/2026)
+
+| Item | O que foi feito | Situação |
+|---|---|---|
+| S1 | O painel trata todos os dados e usa número e id do banco. Script em arquivo separado. O banco força número e id dentro dos documentos. | ✅ Testado: o código injetado não executa mais |
+| S2 | O e-mail interno do login virou aleatório. Contas novas já nascem assim; as antigas trocam no próximo acesso. Senha mínima de 8, no app, no painel e no Supabase. | ✅ Testado: o e-mail antigo não entra mais pelo Supabase direto |
+| S3 | Na assinatura, as tentativas erradas contam para quem está tentando: espera de 1 minuto depois de 4 erros e trava em 10. | ✅ Testado: o ADM não é travado por um técnico |
+| S4 | Só o suporte cria "Mensagens da SYNCRONAG". A caixa da SYNCRONAG só recebe alerta de segurança de quem tem empresa. | ✅ Testado |
+| S5 | Proteções no banco: número e empresa fixos, histórico que só cresce, técnico não sai de "Pronto" nem volta para "Recebido", pagamento e desconto só pelo ADM. | ✅ Testado (falta o estoque, ver "Ainda em aberto") |
+| S6 | CSP no painel e na página do cliente. | ✅ |
+| S7 | Mensagem única: "Empresa, usuário ou senha incorretos." | ✅ Testado |
+| S8 | O visitante não executa mais nenhuma função interna (o acompanhamento do cliente continua funcionando). | ✅ Testado |
+| S9 / S10 / S11 / S12 | PDFs compartilhados apagados do celular; notificação discreta na tela bloqueada; erro interno escondido; filtros codificados. | ✅ |
+| B1 | Sair da conta com alterações não enviadas é bloqueado, com aviso. | ✅ Teste automático |
+| B2 | Duas pessoas na mesma OS: as versões são juntadas, campo a campo, com o histórico unido. | ✅ Teste automático |
+| B3 | Sessão vencida não descarta a fila. Uma recusa do servidor força a sincronização completa. | ✅ |
+| B4 | A sincronização volta 10 segundos a cada leitura (margem). | ✅ |
+| B5 | O painel grava a data do dia (meia-noite UTC), igual ao app. | ✅ Testado |
+| B6 / B7 | Removidos "Servidor: modo de teste" e "Trocar logo (modo de teste)". | ✅ |
+| B9 | Limite de login do Supabase: 150 a cada 5 minutos por IP. Basta hoje; aumentar quando crescer. | ✅ Verificado |
+| B10 | A notificação confere a permissão no próprio envio. | ✅ |
+| E1 | A lista de OS é decodificada uma vez só, até mudar. | ⚠️ Parcial: banco local continua recomendado antes de clientes grandes |
+| E2 | Compose BOM 2024.12 → 2025.12 e activity 1.9 → 1.12. | ⚠️ A versão mais nova exige o Android Gradle Plugin 9 (migração à parte) |
+| E4 | O JavaScript do painel e da página do cliente foi para arquivos separados. | ✅ |
+| V1 a V13 | Paleta da marca, plurais, textos curtos, ícones próprios, Início em duas colunas, menu ⋮, alerta compacto, abas sem corte, tela pequena, modo escuro e títulos. | ✅ Conferido em 33 prints |
+
+### Ainda em aberto (decisão ou etapa futura)
+- **B8 · Registrar OS sem internet:** é preciso escolher entre número provisório e exigir sinal.
+- **S5 · Estoque:** o técnico ainda consegue ajustar quantidades pela API. A auditoria registra quem fez.
+- **E1 e E3:** banco local no celular e mover mais regras para o banco, antes de clientes grandes.
+- **E5:** o código do modo de demonstração continua no app; é usado nos testes e nos prints.
+- **Já conhecidos** (D-U-N-S e Supabase Pro): APK de produção, chave e repositório privados, fechar o cadastro público, backup, verificação em 2 etapas e relatório de travamentos.
+- **Fotos de teste:** 4 fotos de teste ficaram no Storage do Supabase (pasta `testeclaude`). Só dá para apagar pelo painel do Supabase.
